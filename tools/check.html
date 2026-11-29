@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Бюджет · проверка этапа 1</title>
+  <style>
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; color: #111; background: #f6f7f9; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p.sub { color: #5B6370; margin: 0 0 16px; font-size: 14px; }
+    .card { background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    .title { font-weight: 600; font-size: 15px; }
+    .status { font-size: 14px; margin-top: 6px; }
+    .ok   { color: #0B7A60; }
+    .bad  { color: #B42318; }
+    .wait { color: #5B6370; }
+    pre { font-size: 12px; white-space: pre-wrap; word-break: break-word; color: #5B6370; margin: 8px 0 0; }
+    button { background: #2B50D6; color: #fff; border: 0; border-radius: 12px; padding: 12px 16px; font-size: 16px; width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>Проверка этапа 1</h1>
+  <p class="sub">Курсы ЦБ из браузера (CORS) и защита базы Supabase. Ничего не записывает.</p>
+  <div id="list"></div>
+  <button id="again">Проверить ещё раз</button>
+
+  <script type="module">
+    const SUPABASE_URL = 'https://loqkjoqxchasgtqmvdlw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_zKaW9HZ5VymK2hJuaVNCDw_Mbw3UjV0';
+    const CBR = 'https://www.cbr-xml-daily.ru';
+
+    const list = document.getElementById('list');
+
+    // Карточка с заголовком, статусом и подробностями; текст вставляется через textContent
+    function card(title) {
+      const el = document.createElement('div');
+      el.className = 'card';
+      const t = document.createElement('div'); t.className = 'title'; t.textContent = title;
+      const s = document.createElement('div'); s.className = 'status wait'; s.textContent = '⏳ проверяю…';
+      const d = document.createElement('pre');
+      el.append(t, s, d);
+      list.append(el);
+      return (ok, status, details = '') => {
+        s.className = 'status ' + (ok ? 'ok' : 'bad');
+        s.textContent = (ok ? '✅ ' : '❌ ') + status;
+        d.textContent = details;
+      };
+    }
+
+    // Курс за 1 единицу из ответа ЦБ: Value / Nominal
+    function perUnit(json, code) {
+      const v = json.Valute?.[code];
+      return v ? (v.Value / v.Nominal).toFixed(4) : '—';
+    }
+
+    function ratesText(json) {
+      return `Дата курса: ${json.Date}\n` +
+             `THB: ${perUnit(json, 'THB')} ₽\nCNY: ${perUnit(json, 'CNY')} ₽\nUSD: ${perUnit(json, 'USD')} ₽`;
+    }
+
+    async function checkCbrToday() {
+      const done = card('1. Курсы ЦБ на сегодня');
+      try {
+        const r = await fetch(`${CBR}/daily_json.js`, { cache: 'no-store' });
+        if (!r.ok) return done(false, `сервер ответил ${r.status}`);
+        done(true, 'загружаются из браузера, CORS разрешён', ratesText(await r.json()));
+      } catch (e) {
+        done(false, 'браузер не дал загрузить (вероятно, CORS или нет сети)', String(e));
+      }
+    }
+
+    async function checkCbrArchive() {
+      const done = card('2. Курсы ЦБ за прошлые даты (архив)');
+      // идём назад от вчерашнего дня, пока не попадём в рабочий день ЦБ
+      const tried = [];
+      for (let back = 1; back <= 7; back++) {
+        const d = new Date(Date.now() - back * 86400000);
+        const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+        try {
+          const r = await fetch(`${CBR}/archive/${path}/daily_json.js`, { cache: 'no-store' });
+          if (r.ok) {
+            return done(true, `архив загружается (${path})`,
+              (tried.length ? `Без курса (выходные/праздники): ${tried.join(', ')}\n` : '') + ratesText(await r.json()));
+          }
+          tried.push(`${path} → ${r.status}`);
+        } catch (e) {
+          return done(false, 'браузер не дал загрузить (вероятно, CORS или нет сети)', String(e));
+        }
+      }
+      done(false, 'за 7 дней ни одного ответа с курсом', tried.join('\n'));
+    }
+
+    async function checkSignup() {
+      const done = card('3. Регистрация новых пользователей выключена');
+      try {
+        const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+        if (!r.ok) return done(false, `Supabase ответил ${r.status} — проверьте ключ и адрес`, await r.text());
+        const s = await r.json();
+        if (s.disable_signup === true) done(true, 'выключена, ключ и адрес проекта верные');
+        else done(false, 'регистрация ВКЛЮЧЕНА — выключите в Authentication → Sign In / Providers');
+      } catch (e) {
+        done(false, 'не удалось связаться с Supabase', String(e));
+      }
+    }
+
+    async function checkAnon() {
+      const done = card('4. Без входа данные недоступны');
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/accounts?select=id&limit=1`, { headers: { apikey: SUPABASE_KEY } });
+        const body = await r.text();
+        if (r.status === 401 || r.status === 403) {
+          done(true, `доступ закрыт (ответ ${r.status})`, body);
+        } else if (r.status === 404) {
+          done(false, 'таблица accounts не найдена — миграция 001_init.sql ещё не запущена', body);
+        } else if (r.ok) {
+          done(false, `ДАННЫЕ ОТКРЫТЫ без входа (ответ ${r.status}) — напишите Claude`, body);
+        } else {
+          done(false, `неожиданный ответ ${r.status}`, body);
+        }
+      } catch (e) {
+        done(false, 'не удалось связаться с Supabase', String(e));
+      }
+    }
+
+    async function run() {
+      list.textContent = '';
+      await Promise.all([checkCbrToday(), checkCbrArchive(), checkSignup(), checkAnon()]);
+    }
+
+    document.getElementById('again').addEventListener('click', run);
+    run();
+  </script>
+</body>
+</html>
