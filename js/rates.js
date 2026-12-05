@@ -84,7 +84,13 @@ export async function syncRates(accounts = []) {
   } else {
     const before = wantFrom < minRate ? datesBetween(wantFrom, addDays(minRate, -1)) : [];
     const after = datesBetween(addDays(maxRate, 1), today);
-    dates = [...before, ...after].slice(0, RATES_MAX_DAYS_PER_RUN);
+    // Новая валюта счёта (например, завели счёт в EUR): на последней дате её курса ещё нет —
+    // перезагружаем эту дату, чтобы остаток сразу пересчитался в ₽ и ฿
+    const { data: have, error } = await supabase.from('rates').select('currency').eq('rate_date', maxRate);
+    if (error) throw new Error(`rates: ${error.message}`);
+    const haveSet = new Set(have.map((r) => r.currency));
+    const refetchLast = currencies.some((c) => !haveSet.has(c)) ? [maxRate] : [];
+    dates = [...before, ...refetchLast, ...after].slice(0, RATES_MAX_DAYS_PER_RUN);
   }
 
   const rows = [];

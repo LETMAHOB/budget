@@ -1,11 +1,13 @@
-// Каркас приложения (этап 2): вход, нижнее меню, экраны-заглушки,
-// загрузка справочников и курсов. Экраны наполняются на этапах 3–6.
+// Приложение: вход, нижнее меню, экраны, загрузка справочников, курсов и остатков.
+// Экраны наполняются по этапам ТЗ; ещё не готовые — заглушки.
 
 import { supabase, isNetworkError } from './supabase.js';
 import { APP_VERSION } from './config.js';
-import { loadRefs, cachedRefs } from './data.js';
+import { loadRefs, cachedRefs, loadBalances, cachedBalances } from './data.js';
 import { syncRates } from './rates.js';
 import { cacheClear } from './db.js';
+import { esc } from './fmt.js';
+import { screenAccounts, screenNewAccount } from './accounts.js';
 
 const root = document.getElementById('root');
 
@@ -20,12 +22,10 @@ const state = {
   ratesError: null,
   ratesBusy: false,
   ratesOffline: false, // ошибка курсов — из-за связи (оранжевым), а не поломка (красным)
+  balances: null,      // { accounts: v_balances, groups: v_balance_groups, loadedAt }
 };
 
 // ---------- утилиты ----------
-
-// Экранирование текста перед вставкой в HTML
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const fmtDateLong = (d) => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
 const fmtTime = (iso) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -87,8 +87,9 @@ function showLogin(message = '') {
 async function logout() {
   await supabase.auth.signOut();
   await cacheClear();
-  Object.assign(state, { signedIn: false, email: null, refs: null, refsFrom: null, refsError: null, offlineRefs: false, rates: null, ratesError: null, ratesBusy: false });
+  Object.assign(state, { signedIn: false, email: null, refs: null, refsFrom: null, refsError: null, offlineRefs: false, rates: null, ratesError: null, ratesBusy: false, balances: null });
   location.hash = '';
+  shownRoute = null;
   showLogin();
 }
 
@@ -130,7 +131,7 @@ function screenToday() {
         <dt>Лимитов</dt><dd>${r ? r.budgets.length : '—'}</dd>
         <dt>Курсы</dt><dd>${ratesLine}</dd>
       </dl>
-      <p class="muted">Главная с бюджетом и лимитами появится на этапе 5.</p>
+      <p class="muted">Главная с бюджетом и лимитами появится на этапе 5. Счета — на вкладке «Счета».</p>
     </section>
     <button class="btn-secondary" id="logout">Выйти</button>`;
 }
@@ -139,12 +140,17 @@ const placeholder = (title, text) => `
   <header class="screen-head"><h1>${esc(title)}</h1></header>
   <section class="card"><p class="muted">${esc(text)}</p></section>`;
 
+// Экран возвращает HTML-строку или объект { html, bind, keep, hideNav, navActive }:
+//   bind(root, ctx) — навесить обработчики после отрисовки
+//   keep — не перерисовывать при фоновых обновлениях (формы: введённое не пропадает)
+//   hideNav — без нижнего меню (полноэкранные формы)
 const SCREENS = {
-  today:    screenToday,
-  feed:     () => placeholder('Лента', 'Лента операций появится на этапе 3.'),
-  new:      () => placeholder('Новая операция', 'Ввод операции появится на этапе 3.'),
-  reports:  () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
-  accounts: () => placeholder('Счета', 'Счета и переводы появятся на этапе 4.'),
+  today:         screenToday,
+  feed:          () => placeholder('Лента', 'Лента операций появится на следующем этапе.'),
+  new:           () => placeholder('Новая операция', 'Ввод операции появится на следующем этапе.'),
+  reports:       () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
+  accounts:      () => screenAccounts(state),
+  'account-new': () => screenNewAccount(),
 };
 
 const NAV = [
@@ -160,28 +166,56 @@ function currentRoute() {
   return SCREENS[r] ? r : 'today';
 }
 
+let shownRoute = null;
+let shownKeep = false;
+
 function render() {
   if (!state.signedIn) return;   // догрузка могла закончиться уже после выхода
   const route = currentRoute();
   const offline = navigator.onLine ? '' : '<div class="offline">Нет сети — показаны сохранённые данные</div>';
+
+  // Открытая форма: обновляем только полосу «нет сети», саму форму не трогаем
+  if (route === shownRoute && shownKeep) {
+    const banner = root.querySelector('#banner');
+    if (banner) banner.innerHTML = offline;
+    return;
+  }
+
+  const raw = SCREENS[route]();
+  const screen = typeof raw === 'string' ? { html: raw } : raw;
+  const active = screen.navActive ?? route;
+
   root.innerHTML = `
-    ${offline}
-    <main class="screen">${SCREENS[route]()}</main>
-    <nav class="tabbar">
+    <div id="banner">${offline}</div>
+    <main class="screen${screen.hideNav ? ' no-nav' : ''}">${screen.html}</main>
+    ${screen.hideNav ? '' : `<nav class="tabbar">
       ${NAV.map(([id, label]) => id === 'new'
-        ? `<a href="#new" class="tab-plus${route === 'new' ? ' active' : ''}" aria-label="Новая операция">${icon('plus')}</a>`
-        : `<a href="#${id}" class="tab${route === id ? ' active' : ''}">${icon(id)}<span>${label}</span></a>`).join('')}
-    </nav>`;
+        ? `<a href="#new" class="tab-plus${active === 'new' ? ' active' : ''}" aria-label="Новая операция">${icon('plus')}</a>`
+        : `<a href="#${id}" class="tab${active === id ? ' active' : ''}">${icon(id)}<span>${label}</span></a>`).join('')}
+    </nav>`}`;
+
+  shownRoute = route;
+  shownKeep = !!screen.keep;
   document.getElementById('logout')?.addEventListener('click', logout);
+  screen.bind?.(root, { state, render, refresh });
+}
+
+function onRouteChange() {
+  shownRoute = null;   // переход на другой экран — рисуем заново
+  window.scrollTo(0, 0);
+  render();
 }
 
 // ---------- запуск ----------
 
 let refreshing = false;
+let refreshAgain = false;
 
 async function refresh() {
-  // iOS при переключении сети шлёт события online/offline пачкой — одна загрузка за раз
-  if (refreshing || !navigator.onLine || !state.signedIn) return;
+  // iOS при переключении сети шлёт события online/offline пачкой — одна загрузка за раз;
+  // если просили обновить во время загрузки (например, после нового счёта) — повторяем после неё
+  if (refreshing) { refreshAgain = true; return; }
+  if (!navigator.onLine || !state.signedIn) return;
   refreshing = true;
   try {
     try {
@@ -209,8 +243,17 @@ async function refresh() {
     }
     state.ratesBusy = false;
     render();
+
+    // Остатки — после курсов: эквиваленты в ₽/฿/$/¥ считаются по свежему курсу
+    try {
+      state.balances = await loadBalances();
+    } catch (e) {
+      if (!isNetworkError(e)) state.refsError = e.message;
+    }
+    render();
   } finally {
     refreshing = false;
+    if (refreshAgain) { refreshAgain = false; refresh(); }
   }
 }
 
@@ -227,11 +270,12 @@ async function startApp() {
     state.refs = cached;
     state.refsFrom = 'кэш';
   }
+  state.balances = (await cachedBalances()) ?? null;
   render();
 
   if (!started) {
     started = true;
-    window.addEventListener('hashchange', render);
+    window.addEventListener('hashchange', onRouteChange);
     window.addEventListener('offline', render);
     window.addEventListener('online', refresh);
   }
