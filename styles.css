@@ -388,3 +388,7 @@ button.topbar-link { border: 0; background: none; padding: 0; font: inherit; fon
 #op-root .chip span { max-width: 130px; }
 .chip-icon { padding: 8px 11px; }
 #op-root .op-comment { margin-bottom: 6px; }
+
+/* больше воздуха: категории ↔ клавиатура ↔ «Сохранить» */
+#op-root .cat-grid { margin-bottom: 18px; }
+#op-root .op-save { margin-top: 16px; }

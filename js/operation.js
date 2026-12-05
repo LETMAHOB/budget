@@ -130,8 +130,8 @@ function mountForm(box, ctx, op) {
     return last ?? accounts.find((a) => a.kind === 'cash' && a.currency === 'THB') ?? accounts[0];
   };
   const account = () => accounts.find((a) => a.id === f.accountId) ?? accounts[0];
-  // По умолчанию валюта операции = валюта счёта; для юаневых счетов — баты (оплата в Таиланде)
-  const defaultCurrency = (acc) => (acc.currency === 'CNY' ? 'THB' : acc.currency);
+  // По умолчанию валюта операции = валюта счёта; баты для не-батового счёта — переключателем
+  const defaultCurrency = (acc) => acc.currency;
 
   const f = isEdit ? {
     kind: op.kind,
@@ -152,7 +152,6 @@ function mountForm(box, ctx, op) {
     date: todayIso(),
     comment: '',
   };
-  let commentOpen = !!f.comment;
   let accOpen = false;       // поле «точно списано с карты» раскрывается по кнопке — экран не растёт
 
   // Сетка 4×2: 7 самых частых категорий вида за 60 дней (при равенстве — порядок из справочника) + «Ещё».
@@ -207,9 +206,8 @@ function mountForm(box, ctx, op) {
         <label class="chip">${svgIcon('calendar', 18)}<span>${esc(dateLabel(f.date))}</span>
           <input type="date" name="date" value="${f.date}" max="${todayIso()}" aria-label="Дата">
         </label>
-        <button type="button" class="chip${f.comment ? '' : ' chip-icon'}" data-comment aria-label="Комментарий">${svgIcon('pencil', 18)}${f.comment ? `<span>${esc(f.comment)}</span>` : ''}</button>
       </div>
-      ${commentOpen ? `<input class="op-comment" name="comment" maxlength="200" placeholder="Комментарий" value="${esc(f.comment)}">` : ''}
+      <input class="op-comment" name="comment" maxlength="200" placeholder="Комментарий" autocomplete="off" value="${esc(f.comment)}">
 
       <div class="cat-grid">
         ${gridCategories().map(tile).join('')}
@@ -333,19 +331,7 @@ function mountForm(box, ctx, op) {
       if (e.target.value) f.date = e.target.value;
       draw();
     });
-    box.querySelector('[data-comment]').addEventListener('click', () => {
-      commentOpen = true;
-      draw();
-      box.querySelector('[name=comment]')?.focus();
-    });
-    box.querySelector('[name=comment]')?.addEventListener('input', (e) => {
-      f.comment = e.target.value;
-      const chip = box.querySelector('[data-comment]');
-      if (chip) {
-        chip.classList.toggle('chip-icon', !f.comment);
-        chip.innerHTML = svgIcon('pencil', 18) + (f.comment ? `<span>${esc(f.comment)}</span>` : '');
-      }
-    });
+    box.querySelector('[name=comment]').addEventListener('input', (e) => { f.comment = e.target.value; });
     box.querySelector('[name=amountAcc]')?.addEventListener('input', (e) => { f.amountAccStr = e.target.value; });
     box.querySelector('[data-accopen]')?.addEventListener('click', () => {
       accOpen = true;
