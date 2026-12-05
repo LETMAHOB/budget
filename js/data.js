@@ -87,8 +87,9 @@ export async function createAccount({ name, currency, kind, opening, date }) {
 const feedKey = (month) => `feed:${month.slice(0, 7)}`;
 
 export async function loadFeed({ month, account = null, category = null, search = '' }) {
+  // Пустой фильтр — null, а не '': пустую строку база не может прочитать как id (uuid)
   const data = check(await supabase.rpc('feed', {
-    p_month: month, p_account: account, p_category: category, p_search: search || null,
+    p_month: month, p_account: account || null, p_category: category || null, p_search: search || null,
   }), 'Лента');
   const result = { ...data, loadedAt: new Date().toISOString() };
   if (!account && !category && !search) await cacheSet(feedKey(month), result);

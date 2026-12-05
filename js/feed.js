@@ -168,7 +168,7 @@ export function screenFeed(state) {
           <span>Доходы <b class="inc">${money(s.income_rub, 'RUB', { whole: true })}</b></span>
           <span>${s.ops_count} ${plural(s.ops_count, 'операция', 'операции', 'операций')}</span>
           ${fromCache ? '<span class="warn">сохранено, без сети</span>' : ''}`
-          : `<span class="muted">${fromCache ? 'Без сети итоги с фильтрами недоступны' : ''}</span>`;
+          : `<span class="muted">${data && fromCache && hasFilters() ? 'Без сети итоги с фильтрами недоступны' : ''}</span>`;
 
         // Группировка по дням: сначала неотправленные, потом из базы
         const days = new Map();
