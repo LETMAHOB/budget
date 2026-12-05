@@ -1,7 +1,7 @@
 // Каркас приложения (этап 2): вход, нижнее меню, экраны-заглушки,
 // загрузка справочников и курсов. Экраны наполняются на этапах 3–6.
 
-import { supabase } from './supabase.js';
+import { supabase, isNetworkError } from './supabase.js';
 import { APP_VERSION } from './config.js';
 import { loadRefs, cachedRefs } from './data.js';
 import { syncRates } from './rates.js';
@@ -15,9 +15,11 @@ const state = {
   refs: null,          // { accounts, categories, budgets, loadedAt }
   refsFrom: null,      // 'сеть' | 'кэш'
   refsError: null,
+  offlineRefs: false,  // база не ответила по сети — показываем сохранённое без красной ошибки
   rates: null,         // { loaded, lastDate }
   ratesError: null,
   ratesBusy: false,
+  ratesOffline: false, // ошибка курсов — из-за связи (оранжевым), а не поломка (красным)
 };
 
 // ---------- утилиты ----------
@@ -85,7 +87,7 @@ function showLogin(message = '') {
 async function logout() {
   await supabase.auth.signOut();
   await cacheClear();
-  Object.assign(state, { signedIn: false, email: null, refs: null, refsFrom: null, refsError: null, rates: null, ratesError: null });
+  Object.assign(state, { signedIn: false, email: null, refs: null, refsFrom: null, refsError: null, offlineRefs: false, rates: null, ratesError: null, ratesBusy: false });
   location.hash = '';
   showLogin();
 }
@@ -99,13 +101,16 @@ function screenToday() {
 
   let ratesLine;
   if (state.ratesBusy) ratesLine = 'загружаю…';
-  else if (state.ratesError) ratesLine = `<span class="bad">${esc(state.ratesError)}</span>`;
+  else if (state.ratesError) ratesLine = `<span class="${state.ratesOffline ? 'warn' : 'bad'}">${esc(state.ratesError)}</span>`;
+  else if (state.offlineRefs) ratesLine = 'нет связи';
   else if (state.rates) ratesLine = `последняя дата ${esc(state.rates.lastDate ?? '—')}, загружено сейчас: ${state.rates.loaded}`;
   else ratesLine = navigator.onLine ? '—' : 'нет сети';
 
-  const refsLine = state.refsError
-    ? `<span class="bad">${esc(state.refsError)}</span>`
-    : r ? `${state.refsFrom === 'сеть' ? 'из базы' : 'сохранённые на телефоне'}, ${esc(fmtTime(r.loadedAt))}` : 'загружаю…';
+  let refsLine;
+  if (state.refsError) refsLine = `<span class="bad">${esc(state.refsError)}</span>`;
+  else if (!r) refsLine = state.offlineRefs ? '<span class="warn">нет связи с базой</span>' : 'загружаю…';
+  else refsLine = `${state.refsFrom === 'сеть' ? 'из базы' : 'сохранённые на телефоне'}, ${esc(fmtTime(r.loadedAt))}`
+    + (state.offlineRefs ? ' <span class="warn">(сейчас нет связи с базой)</span>' : '');
 
   return `
     <header class="screen-head">
@@ -172,27 +177,41 @@ function render() {
 
 // ---------- запуск ----------
 
-async function refresh() {
-  if (!navigator.onLine || !state.signedIn) return;
-  try {
-    state.refs = await loadRefs();
-    state.refsFrom = 'сеть';
-    state.refsError = null;
-  } catch (e) {
-    state.refsError = e.message;
-  }
-  render();
+let refreshing = false;
 
-  state.ratesBusy = true;
-  render();
+async function refresh() {
+  // iOS при переключении сети шлёт события online/offline пачкой — одна загрузка за раз
+  if (refreshing || !navigator.onLine || !state.signedIn) return;
+  refreshing = true;
   try {
-    state.rates = await syncRates(state.refs?.accounts ?? []);
-    state.ratesError = null;
-  } catch (e) {
-    state.ratesError = e.message;
+    try {
+      state.refs = await loadRefs();
+      state.refsFrom = 'сеть';
+      state.refsError = null;
+      state.offlineRefs = false;
+    } catch (e) {
+      if (isNetworkError(e)) state.offlineRefs = true;   // нет связи — работаем на сохранённом
+      else state.refsError = e.message;
+      render();
+      return;                                           // без справочников курсы не трогаем
+    }
+
+    state.ratesBusy = true;
+    render();
+    try {
+      state.rates = await syncRates(state.refs?.accounts ?? []);
+      state.ratesError = null;
+      state.ratesOffline = false;
+    } catch (e) {
+      // база ответила, а источник курсов нет — это не поломка: rate_on возьмёт последний курс
+      state.ratesOffline = isNetworkError(e);
+      state.ratesError = state.ratesOffline ? 'нет связи с источником курсов, взят последний известный' : e.message;
+    }
+    state.ratesBusy = false;
+    render();
+  } finally {
+    refreshing = false;
   }
-  state.ratesBusy = false;
-  render();
 }
 
 let started = false;

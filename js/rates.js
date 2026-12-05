@@ -43,7 +43,7 @@ async function fetchDay(date) {
       lastError = e;
     }
   }
-  throw new Error(`Источник курсов недоступен (${lastError?.message ?? 'нет ответа'})`);
+  throw new Error(`Источник курсов недоступен: ${lastError?.message ?? 'нет ответа'}`);
 }
 
 // Ответ источника → строки таблицы rates: рублей за 1 единицу валюты
