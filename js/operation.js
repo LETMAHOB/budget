@@ -303,7 +303,11 @@ function mountForm(box, ctx, op) {
 
   function bindForm() {
     box.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.kind === 'transfer') { error('Перевод появится в следующем обновлении (этап 4б).'); return; }
+      if (b.dataset.kind === 'transfer') {
+        if (isEdit) { error('Расход или доход нельзя превратить в перевод — удалите операцию и внесите перевод.'); return; }
+        location.hash = '#transfer';
+        return;
+      }
       if (b.dataset.kind !== f.kind) { f.kind = b.dataset.kind; f.categoryId = null; draw(); }
     }));
     box.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => {

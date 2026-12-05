@@ -113,3 +113,30 @@ export async function updateOp(id, fields) {
 export async function deleteOp(id) {
   check(await supabase.from('operations').delete().eq('id', id), 'Удаление');
 }
+
+// ---------- счёт: история, «Поправить остаток», архив (этап 4б) ----------
+
+export async function loadAccountHistory(id) {
+  const rows = check(await supabase.from('v_ops').select('*')
+    .or(`account_id.eq.${id},to_account_id.eq.${id}`)
+    .order('op_date', { ascending: false }).order('created_at', { ascending: false })
+    .limit(200), 'История счёта');
+  await cacheSet(`acc:${id}`, rows);
+  return rows;
+}
+
+export const cachedAccountHistory = (id) => cacheGet(`acc:${id}`);
+
+// Разницу с остатком в приложении считает база (функция adjust_balance) и возвращает её
+export async function adjustBalance(id, actual, date, asInterest) {
+  const { data, error } = await supabase.rpc('adjust_balance', {
+    p_account: id, p_actual: actual, p_date: date, p_as_interest: asInterest,
+  });
+  if (error) throw new Error(error.message);
+  return Number(data);
+}
+
+export async function archiveAccount(id) {
+  const { error } = await supabase.rpc('archive_account', { p_account: id });
+  if (error) throw new Error(error.message);
+}

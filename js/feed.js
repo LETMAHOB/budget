@@ -3,7 +3,8 @@
 // здесь только показ, фильтры и неотправленные операции из очереди.
 
 import { money, esc } from './fmt.js';
-import { svgIcon, iconTile, categoryColors } from './icons.js';
+import { svgIcon } from './icons.js';
+import { opRowHtml, bindOpRows, openOperation } from './oprow.js';
 import { loadFeed, cachedFeed, deleteOp } from './data.js';
 import { pendingOps, dropPending } from './queue.js';
 import { isNetworkError } from './supabase.js';
@@ -71,7 +72,6 @@ export function screenFeed(state) {
 
       const refs = () => ctx.state.refs;
       const accName = (id) => refs()?.accounts.find((a) => a.id === id)?.name ?? '—';
-      const accCur = (id) => refs()?.accounts.find((a) => a.id === id)?.currency;
       const catById = (id) => refs()?.categories.find((c) => c.id === id);
 
       // ---------- фильтры ----------
@@ -96,50 +96,6 @@ export function screenFeed(state) {
           drawChips();
           load();
         }));
-      }
-
-      // ---------- строка операции ----------
-      function opRow(op, isPending) {
-        let title; let sub; let icon; let colors; let main; let second = ''; let amtClass = 'amt-neutral';
-        const account = op.account_name ?? accName(op.account_id);
-        if (op.kind === 'expense' || op.kind === 'income') {
-          const cat = catById(op.category_id);
-          title = op.category_name ?? cat?.name ?? 'Категория';
-          icon = op.category_icon ?? cat?.icon;
-          colors = categoryColors(cat ?? { kind: op.kind, spend_type: op.spend_type });
-          main = (op.kind === 'expense' ? '−' : '+') + money(op.amount, op.currency);
-          amtClass = op.kind === 'expense' ? 'amt-exp' : 'amt-inc';
-          if (op.currency !== 'THB' && op.amount_thb != null) second = `≈ ${money(op.amount_thb, 'THB', { whole: true })}`;
-          sub = account;
-        } else if (op.kind === 'transfer') {
-          title = 'Перевод';
-          icon = 'transfer';
-          colors = categoryColors(null);
-          main = `+${money(op.to_amount, op.to_currency ?? accCur(op.to_account_id))}`;
-          second = `−${money(op.amount, op.currency)}`;
-          sub = `${account} → ${op.to_account_name ?? accName(op.to_account_id)}`;
-        } else {
-          title = op.kind === 'opening' ? 'Начальный остаток' : 'Корректировка остатка';
-          icon = op.kind === 'opening' ? 'opening' : 'adjustment';
-          colors = categoryColors(null);
-          main = money(op.amount, op.currency, { sign: op.kind === 'adjustment' });
-          sub = account;
-        }
-        if (op.comment) sub += ` · ${op.comment}`;
-        const badge = isPending
-          ? (op._status === 'error'
-            ? `<span class="badge bad" title="${esc(op._error)}">ошибка: ${esc(op._error)}</span>`
-            : '<span class="badge warn">не отправлено</span>')
-          : '';
-        return `
-          <div class="op-swipe" data-id="${op.id}"${isPending ? ' data-pending' : ''}>
-            <button type="button" class="op-del" data-del="${op.id}">Удалить</button>
-            <div class="op-row">
-              ${iconTile(icon, colors)}
-              <div class="op-main"><div class="op-title">${esc(title)}</div><div class="op-sub">${esc(sub)}</div>${badge}</div>
-              <div class="op-sum"><div class="${amtClass}">${esc(main)}</div>${second ? `<div class="op-eq">${esc(second)}</div>` : ''}</div>
-            </div>
-          </div>`;
       }
 
       // ---------- отрисовка списка ----------
@@ -196,69 +152,29 @@ export function screenFeed(state) {
           ].filter(Boolean).join(' · ') : '';
           return `
             <div class="group-head"><span>${esc(dayLabel(day))}</span><span>${esc(totals)}</span></div>
-            <section class="card card-list">${days.get(day).map(([op, isP]) => opRow(op, isP)).join('')}</section>`;
+            <section class="card card-list">${days.get(day).map(([op, isP]) => opRowHtml(op, { pending: isP, refs: refs() })).join('')}</section>`;
         }).join('');
 
         bindRows(listEl);
       }
 
-      // ---------- свайп влево — удалить; тап — изменить ----------
+      // ---------- тап — открыть, свайп влево — удалить ----------
       function bindRows(listEl) {
-        let opened = null;
-        const close = (el) => { if (el) el.querySelector('.op-row').style.transform = ''; if (opened === el) opened = null; };
-
-        listEl.querySelectorAll('.op-swipe').forEach((wrap) => {
-          const row = wrap.querySelector('.op-row');
-          let x0 = 0; let y0 = 0; let dx = 0; let dragging = false;
-
-          row.addEventListener('touchstart', (e) => {
-            x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; dragging = false;
-            if (opened && opened !== wrap) close(opened);
-          }, { passive: true });
-          row.addEventListener('touchmove', (e) => {
-            const mx = e.touches[0].clientX - x0;
-            const my = e.touches[0].clientY - y0;
-            if (!dragging && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my)) dragging = true;
-            if (dragging) {
-              dx = Math.min(0, Math.max(-96, mx + (opened === wrap ? -88 : 0)));
-              row.style.transition = 'none';
-              row.style.transform = `translateX(${dx}px)`;
-            }
-          }, { passive: true });
-          row.addEventListener('touchend', () => {
-            row.style.transition = '';
-            if (!dragging) return;
-            if (dx < -50) { row.style.transform = 'translateX(-88px)'; opened = wrap; } else close(wrap);
-          });
-
-          row.addEventListener('click', () => {
-            if (dragging) { dragging = false; return; }
-            if (opened === wrap) { close(wrap); return; }
-            if (wrap.hasAttribute('data-pending')) {
-              const p = pending.find((x) => x.id === wrap.dataset.id);
-              alert(p?._status === 'error'
-                ? `База не приняла операцию: ${p._error}\n\nУдалите её свайпом влево и внесите заново.`
-                : 'Операция ещё не отправлена — уйдёт в базу, когда появится сеть. Изменить можно после отправки.');
+        bindOpRows(listEl, {
+          onOpen: (wrap) => openOperation(wrap, pending),
+          onDelete: async (id, isPending) => {
+            if (!isPending && !navigator.onLine) { alert('Нет сети. Удалять операции можно только онлайн.'); return; }
+            if (!confirm(isPending ? 'Удалить неотправленную операцию?' : 'Удалить операцию? Отменить это нельзя.')) return;
+            try {
+              if (isPending) await dropPending(id);
+              else await deleteOp(id);
+            } catch (e) {
+              alert(e.message);
               return;
             }
-            location.hash = `#edit/${wrap.dataset.id}`;
-          });
+            ctx.dataChanged();
+          },
         });
-
-        listEl.querySelectorAll('[data-del]').forEach((btn) => btn.addEventListener('click', async () => {
-          const wrap = btn.closest('.op-swipe');
-          const isPending = wrap.hasAttribute('data-pending');
-          if (!isPending && !navigator.onLine) { alert('Нет сети. Удалять операции можно только онлайн.'); return; }
-          if (!confirm(isPending ? 'Удалить неотправленную операцию?' : 'Удалить операцию? Отменить это нельзя.')) return;
-          try {
-            if (isPending) await dropPending(btn.dataset.del);
-            else await deleteOp(btn.dataset.del);
-          } catch (e) {
-            alert(e.message);
-            return;
-          }
-          ctx.dataChanged();
-        }));
       }
 
       // ---------- загрузка ----------

@@ -7,12 +7,17 @@ import { supabase, isNetworkError } from './supabase.js';
 import { queueAll, queuePut, queueDelete } from './db.js';
 
 // Поля таблицы operations, которые отправляем (служебные поля очереди начинаются с _)
-const FIELDS = ['id', 'op_date', 'kind', 'account_id', 'amount', 'currency', 'amount_acc', 'category_id', 'comment'];
+const FIELDS = ['id', 'op_date', 'kind', 'account_id', 'amount', 'currency', 'amount_acc', 'category_id',
+  'to_account_id', 'to_amount', 'parent_id', 'comment'];
 
 const toRow = (item) => Object.fromEntries(FIELDS.map((f) => [f, item[f] ?? null]));
 
+// Порядок отправки: перевод должен уйти раньше своей комиссии (комиссия ссылается на него),
+// поэтому у каждой записи свой возрастающий номер, даже если поставлены в одну миллисекунду
+let lastOrder = 0;
 export async function enqueue(op) {
-  await queuePut({ ...op, _status: 'pending', _error: null, _queuedAt: new Date().toISOString() });
+  lastOrder = Math.max(Date.now(), lastOrder + 1);
+  await queuePut({ ...op, _status: 'pending', _error: null, _queuedAt: new Date().toISOString(), _order: lastOrder });
 }
 
 export const pendingOps = () => queueAll();
@@ -30,7 +35,7 @@ export function flushQueue() {
       let sent = 0;
       let failed = 0;
       if (!navigator.onLine) return { sent, failed };
-      const items = (await queueAll()).sort((a, b) => a._queuedAt.localeCompare(b._queuedAt));
+      const items = (await queueAll()).sort((a, b) => (a._order ?? 0) - (b._order ?? 0) || a._queuedAt.localeCompare(b._queuedAt));
       for (const item of items) {
         const { error } = await supabase.from('operations').upsert(toRow(item), { onConflict: 'id' });
         if (!error) {

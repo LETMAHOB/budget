@@ -3,7 +3,10 @@
 // здесь только показ и отправка формы.
 
 import { money, pct, esc, curSym, curName, curColors, KIND_LABELS, parseAmount } from './fmt.js';
-import { createAccount } from './data.js';
+import { createAccount, loadAccountHistory, cachedAccountHistory, adjustBalance, archiveAccount, deleteOp } from './data.js';
+import { opRowHtml, bindOpRows, openOperation } from './oprow.js';
+import { dropPending, pendingOps } from './queue.js';
+import { isNetworkError } from './supabase.js';
 import { todayIso } from './rates.js';
 
 const TOTAL_CURRENCIES = ['RUB', 'THB', 'USD', 'CNY'];
@@ -43,7 +46,7 @@ export function screenAccounts(state) {
 
   const buttons = `
     <div class="btn-row">
-      <button class="btn-primary btn-icon" disabled title="Появится на следующем этапе">⇄ Перевод</button>
+      <a class="btn-primary btn-icon" href="#transfer">⇄ Перевод</a>
       <a class="btn-light btn-icon" href="#account-new">＋ Новый счёт</a>
     </div>`;
 
@@ -75,14 +78,14 @@ export function screenAccounts(state) {
 
   const groups = b.groups.map((g) => {
     const rows = b.accounts.filter((a) => a.group_key === g.group_key).map((a) => `
-      <div class="acc-row">
+      <a class="acc-row" href="#account/${a.account_id}">
         ${accountIcon(a.currency)}
         <div class="acc-main"><div class="acc-name">${esc(a.name)}</div><div class="acc-sub">${esc(subtitle(a))}</div></div>
         <div class="acc-sum">
           <div class="acc-balance">${money(a.balance, a.currency)}</div>
           ${a.currency !== cur ? `<div class="acc-eq">≈ ${money(col(a, cur), cur, { whole: true })}</div>` : ''}
         </div>
-      </div>`).join('');
+      </a>`).join('');
     const groupTotal = g.currency ? money(g.balance, g.currency) : money(col(g, cur), cur, { whole: true });
     return `
       <div class="group-head"><span>${esc(g.group_name)}</span><span>${groupTotal}</span></div>
@@ -227,6 +230,159 @@ export function screenNewAccount() {
       });
 
       update();
+    },
+  };
+}
+
+// ---------- Счёт: остаток, «Поправить остаток», перевод, история, архив (7.4) ----------
+
+const dayLabel = (iso) => {
+  const x = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }).format(new Date(`${iso}T00:00:00`));
+  return x.charAt(0).toUpperCase() + x.slice(1);
+};
+
+export function screenAccount(state, id) {
+  return {
+    keep: true,              // поле «сколько в банке» не сбрасывается фоновыми обновлениями
+    navActive: 'accounts',
+    html: `
+      <div class="topbar topbar-left"><a href="#accounts" class="topbar-link">‹ Счета</a><span class="topbar-title" id="acc-title"></span></div>
+      <section class="card" id="acc-head"></section>
+      <div class="btn-row">
+        <button type="button" class="btn-light" id="adj-open">Поправить остаток</button>
+        <a class="btn-light" href="#transfer-from/${id}">⇄ Перевод</a>
+      </div>
+      <section class="card" id="adj-panel" hidden>
+        <label class="field"><span class="muted-label">Сколько сейчас на счёте в банке</span>
+          <span class="amount-line"><span id="adj-sym"></span><input name="actual" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0"></span></label>
+        <label class="check" id="adj-interest-box" hidden><input type="checkbox" name="interest" checked> Разницу в плюс записать доходом «Проценты»</label>
+        <p class="muted">Разницу с остатком в приложении база посчитает сама и запишет видимой операцией.</p>
+        <p class="form-error" id="adj-error"></p>
+        <button type="button" class="btn-primary" id="adj-save">Сохранить</button>
+      </section>
+      <p class="note" id="adj-result" hidden></p>
+      <div id="acc-history"><p class="muted">Загружаю историю…</p></div>
+      <div id="acc-archive"></div>`,
+
+    bind(root, ctx) {
+      let history = null;
+      let pending = [];
+      const account = () => ctx.state.refs?.accounts.find((a) => a.id === id);
+      const balanceRow = () => ctx.state.balances?.accounts.find((a) => a.account_id === id);
+
+      function drawHead() {
+        const a = account();
+        const b = balanceRow();
+        if (!a) { root.querySelector('#acc-head').innerHTML = '<p class="muted">Счёт не найден.</p>'; return; }
+        root.querySelector('#acc-title').textContent = a.name;
+        root.querySelector('#adj-sym').textContent = curSym(a.currency) ?? a.currency;
+        root.querySelector('#adj-interest-box').hidden = a.kind !== 'savings';
+        root.querySelector('#acc-head').innerHTML = `
+          <div class="acc-head">${accountIcon(a.currency)}
+            <div><div class="muted-label">${esc(subtitle(a))}${a.archived_at ? ' · в архиве' : ''}</div>
+              <div class="total-amount">${b ? money(b.balance, a.currency) : '—'}</div>
+              ${b && a.currency !== 'RUB' ? `<div class="muted-label">≈ ${money(b.balance_rub, 'RUB', { whole: true })}</div>` : ''}</div></div>`;
+
+        const zero = b && Number(b.balance) === 0;
+        root.querySelector('#acc-archive').innerHTML = a.archived_at ? '' : `
+          <button type="button" class="btn-secondary" id="acc-archive-btn"${zero ? '' : ' disabled'}>Архивировать счёт</button>
+          ${zero ? '' : '<p class="muted center">Архивировать можно счёт с нулевым остатком</p>'}`;
+        root.querySelector('#acc-archive-btn')?.addEventListener('click', archive);
+      }
+
+      function drawHistory() {
+        const el = root.querySelector('#acc-history');
+        const mine = pending.filter((p) => p.account_id === id || p.to_account_id === id);
+        const rows = [...mine.map((p) => [p, true]), ...(history ?? []).map((o) => [o, false])];
+        if (!history && !mine.length) {
+          el.innerHTML = `<p class="muted">${navigator.onLine ? 'Загружаю историю…' : 'Нет сохранённой истории — откройте счёт с интернетом.'}</p>`;
+          return;
+        }
+        if (!rows.length) { el.innerHTML = '<section class="card"><p class="muted">Операций по счёту пока нет.</p></section>'; return; }
+        const days = new Map();
+        for (const r of rows) {
+          if (!days.has(r[0].op_date)) days.set(r[0].op_date, []);
+          days.get(r[0].op_date).push(r);
+        }
+        el.innerHTML = [...days.keys()].sort().reverse().map((d) => `
+          <div class="group-head"><span>${esc(dayLabel(d))}</span></div>
+          <section class="card card-list">${days.get(d).map(([op, isP]) => opRowHtml(op, { pending: isP, perspective: id, refs: ctx.state.refs })).join('')}</section>`).join('');
+        bindOpRows(el, {
+          onOpen: (wrap) => openOperation(wrap, pending),
+          onDelete: async (opId, isPending) => {
+            if (!isPending && !navigator.onLine) { alert('Нет сети. Удалять операции можно только онлайн.'); return; }
+            if (!confirm(isPending ? 'Удалить неотправленную операцию?' : 'Удалить операцию? Отменить это нельзя.')) return;
+            try {
+              if (isPending) await dropPending(opId); else await deleteOp(opId);
+            } catch (e) { alert(e.message); return; }
+            ctx.dataChanged();
+          },
+        });
+      }
+
+      async function load() {
+        pending = await pendingOps();
+        if (navigator.onLine) {
+          try { history = await loadAccountHistory(id); } catch (e) { if (!isNetworkError(e)) history = history ?? []; }
+        }
+        if (!history) history = (await cachedAccountHistory(id)) ?? null;
+        drawHead();
+        drawHistory();
+      }
+
+      async function adjust() {
+        const errorEl = root.querySelector('#adj-error');
+        errorEl.textContent = '';
+        const actual = parseAmount(root.querySelector('[name=actual]').value);
+        if (root.querySelector('[name=actual]').value.trim() === '' || Number.isNaN(actual)) {
+          errorEl.textContent = 'Введите остаток из банка, копейки через запятую.'; return;
+        }
+        if (!navigator.onLine) { errorEl.textContent = 'Нет сети. Поправить остаток можно только онлайн.'; return; }
+        const a = account();
+        const asInterest = a.kind === 'savings' && root.querySelector('[name=interest]').checked;
+        const btn = root.querySelector('#adj-save');
+        btn.disabled = true;
+        try {
+          const diff = await adjustBalance(id, actual, todayIso(), asInterest);
+          const res = root.querySelector('#adj-result');
+          res.hidden = false;
+          res.textContent = diff === 0
+            ? 'Остаток уже совпадал с банком — ничего не записано.'
+            : `Записано: ${money(diff, a.currency, { sign: true })} — ${asInterest && diff > 0 ? 'доход «Проценты»' : 'корректировка остатка'}.`;
+          root.querySelector('#adj-panel').hidden = true;
+          root.querySelector('[name=actual]').value = '';
+          ctx.dataChanged();
+        } catch (e) {
+          errorEl.textContent = e.message;
+        }
+        btn.disabled = false;
+      }
+
+      async function archive() {
+        if (!navigator.onLine) { alert('Нет сети. Архивировать можно только онлайн.'); return; }
+        if (!confirm('Убрать счёт в архив? Он пропадёт из списка счетов и из выбора при вводе, операции останутся в ленте и отчётах.')) return;
+        try { await archiveAccount(id); } catch (e) { alert(e.message); return; }
+        location.hash = '#accounts';
+        ctx.dataChanged();
+      }
+
+      root.querySelector('#adj-open').addEventListener('click', () => {
+        const panel = root.querySelector('#adj-panel');
+        panel.hidden = !panel.hidden;
+        root.querySelector('#adj-result').hidden = true;
+        if (!panel.hidden) root.querySelector('[name=actual]').focus();
+      });
+      root.querySelector('#adj-save').addEventListener('click', adjust);
+
+      const onData = () => load();
+      window.addEventListener('budget:data', onData);
+      drawHead();
+      load();
+
+      return {
+        update() { drawHead(); },
+        destroy() { window.removeEventListener('budget:data', onData); },
+      };
     },
   };
 }

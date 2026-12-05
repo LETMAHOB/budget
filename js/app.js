@@ -7,7 +7,8 @@ import { loadRefs, cachedRefs, loadBalances, cachedBalances } from './data.js';
 import { syncRates } from './rates.js';
 import { cacheClear } from './db.js';
 import { esc } from './fmt.js';
-import { screenAccounts, screenNewAccount } from './accounts.js';
+import { screenAccounts, screenNewAccount, screenAccount } from './accounts.js';
+import { screenTransfer } from './transfer.js';
 import { screenFeed } from './feed.js';
 import { screenOperation } from './operation.js';
 import { flushQueue, pendingOps } from './queue.js';
@@ -157,6 +158,9 @@ const SCREENS = {
   reports:       () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
   accounts:      () => screenAccounts(state),
   'account-new': () => screenNewAccount(),
+  account:         (id) => screenAccount(state, id),
+  transfer:        (id) => screenTransfer(state, { id: id || null }),
+  'transfer-from': (accId) => screenTransfer(state, { fromId: accId }),
 };
 
 const NAV = [
