@@ -4,7 +4,7 @@
 
 // Версия показывается на главной — по ней видно, что телефон загрузил свежий код.
 // При изменении файлов приложения увеличиваем её и CACHE в sw.js.
-export const APP_VERSION = '4.5';
+export const APP_VERSION = '4.6';
 
 export const SUPABASE_URL = 'https://loqkjoqxchasgtqmvdlw.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_zKaW9HZ5VymK2hJuaVNCDw_Mbw3UjV0';

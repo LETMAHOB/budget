@@ -5,7 +5,7 @@
 // Библиотека supabase-js с CDN — «сначала кэш»: версия закреплена и не меняется.
 // Запросы к базе Supabase и к источнику курсов не кэшируются никогда.
 
-const CACHE = 'budget-4.5';   // меняем вместе с APP_VERSION в js/config.js
+const CACHE = 'budget-4.6';   // меняем вместе с APP_VERSION в js/config.js
 
 const APP_FILES = [
   './',
@@ -34,7 +34,8 @@ const APP_FILES = [
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_FILES)));
+  // cache: 'reload' — мимо HTTP-кэша браузера: в новую версию кэша кладём свежие файлы с сервера
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_FILES.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -68,7 +69,9 @@ function isJsdelivrDependency(url) {
 async function networkFirst(req) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(req);
+    // GitHub Pages разрешает браузеру держать файлы 10 минут. no-cache — всегда сверяться с сервером
+    // (если файл не менялся, сервер отвечает коротким 304), чтобы обновление приходило сразу
+    const res = await fetch(req, { cache: 'no-cache' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
