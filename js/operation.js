@@ -155,13 +155,15 @@ function mountForm(box, ctx, op) {
   let commentOpen = !!f.comment;
   let accOpen = false;       // поле «точно списано с карты» раскрывается по кнопке — экран не растёт
 
-  // Сетка: 11 самых частых категорий вида за 60 дней (при равенстве — порядок из справочника) + «Ещё»
+  // Сетка 4×2: 7 самых частых категорий вида за 60 дней (при равенстве — порядок из справочника) + «Ещё».
+  // Два ряда, а не три — чтобы экран со всеми полями помещался на iPhone без прокрутки.
+  const GRID_SIZE = 7;
   function gridCategories() {
     const list = categories.filter((c) => c.kind === f.kind)
       .sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || a.sort - b.sort);
-    const top = list.slice(0, 11);
+    const top = list.slice(0, GRID_SIZE);
     const chosen = list.find((c) => c.id === f.categoryId);
-    if (chosen && !top.includes(chosen)) top.splice(10, 1, chosen);
+    if (chosen && !top.includes(chosen)) top.splice(GRID_SIZE - 1, 1, chosen);
     return top;
   }
 
