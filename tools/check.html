@@ -47,6 +47,23 @@
       };
     }
 
+    // fetch с ограничением по времени: зависший запрос превращается в понятную ошибку
+    async function fetchT(url, options = {}, ms = 15000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      const started = performance.now();
+      try {
+        const r = await fetch(url, { ...options, signal: ctrl.signal, cache: 'no-store' });
+        r.elapsed = Math.round(performance.now() - started);
+        return r;
+      } catch (e) {
+        if (e.name === 'AbortError') throw new Error(`нет ответа за ${ms / 1000} с (сайт недоступен из этой сети)`);
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     // Курс за 1 единицу из ответа ЦБ: Value / Nominal
     function perUnit(json, code) {
       const v = json.Valute?.[code];
@@ -58,14 +75,28 @@
              `THB: ${perUnit(json, 'THB')} ₽\nCNY: ${perUnit(json, 'CNY')} ₽\nUSD: ${perUnit(json, 'USD')} ₽`;
     }
 
-    async function checkCbrToday() {
-      const done = card('1. Курсы ЦБ на сегодня');
+    async function checkCbrToday(base, title) {
+      const done = card(title);
       try {
-        const r = await fetch(`${CBR}/daily_json.js`, { cache: 'no-store' });
+        const r = await fetchT(`${base}/daily_json.js`);
         if (!r.ok) return done(false, `сервер ответил ${r.status}`);
-        done(true, 'загружаются из браузера, CORS разрешён', ratesText(await r.json()));
+        done(true, `загружаются из браузера, CORS разрешён (${r.elapsed} мс)`, ratesText(await r.json()));
       } catch (e) {
-        done(false, 'браузер не дал загрузить (вероятно, CORS или нет сети)', String(e));
+        done(false, 'не загрузилось', String(e.message || e));
+      }
+    }
+
+    // Запасной источник (НЕ ЦБ): только чтобы понять, есть ли альтернатива, если ЦБ недоступен
+    async function checkAltSource() {
+      const done = card('5. Для сравнения: запасной источник курсов (не ЦБ)');
+      try {
+        const r = await fetchT('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/thb.json');
+        if (!r.ok) return done(false, `сервер ответил ${r.status}`);
+        const j = await r.json();
+        done(true, `доступен (${r.elapsed} мс)`,
+          `Дата: ${j.date}\n1 THB = ${j.thb?.rub?.toFixed(4)} RUB\n1 CNY = ${(j.thb?.rub / j.thb?.cny).toFixed(4)} RUB\n1 USD = ${(j.thb?.rub / j.thb?.usd).toFixed(4)} RUB`);
+      } catch (e) {
+        done(false, 'не загрузилось', String(e.message || e));
       }
     }
 
@@ -77,14 +108,14 @@
         const d = new Date(Date.now() - back * 86400000);
         const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
         try {
-          const r = await fetch(`${CBR}/archive/${path}/daily_json.js`, { cache: 'no-store' });
+          const r = await fetchT(`${CBR}/archive/${path}/daily_json.js`);
           if (r.ok) {
             return done(true, `архив загружается (${path})`,
               (tried.length ? `Без курса (выходные/праздники): ${tried.join(', ')}\n` : '') + ratesText(await r.json()));
           }
           tried.push(`${path} → ${r.status}`);
         } catch (e) {
-          return done(false, 'браузер не дал загрузить (вероятно, CORS или нет сети)', String(e));
+          return done(false, 'не загрузилось', String(e.message || e));
         }
       }
       done(false, 'за 7 дней ни одного ответа с курсом', tried.join('\n'));
@@ -93,7 +124,7 @@
     async function checkSignup() {
       const done = card('3. Регистрация новых пользователей выключена');
       try {
-        const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+        const r = await fetchT(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
         if (!r.ok) return done(false, `Supabase ответил ${r.status} — проверьте ключ и адрес`, await r.text());
         const s = await r.json();
         if (s.disable_signup === true) done(true, 'выключена, ключ и адрес проекта верные');
@@ -106,7 +137,7 @@
     async function checkAnon() {
       const done = card('4. Без входа данные недоступны');
       try {
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/accounts?select=id&limit=1`, { headers: { apikey: SUPABASE_KEY } });
+        const r = await fetchT(`${SUPABASE_URL}/rest/v1/accounts?select=id&limit=1`, { headers: { apikey: SUPABASE_KEY } });
         const body = await r.text();
         if (r.status === 401 || r.status === 403) {
           done(true, `доступ закрыт (ответ ${r.status})`, body);
@@ -124,7 +155,14 @@
 
     async function run() {
       list.textContent = '';
-      await Promise.all([checkCbrToday(), checkCbrArchive(), checkSignup(), checkAnon()]);
+      await Promise.all([
+        checkCbrToday(CBR, '1. Курсы ЦБ на сегодня'),
+        checkCbrArchive(),
+        checkSignup(),
+        checkAnon(),
+        checkAltSource(),
+        checkCbrToday('https://cbr-xml-daily.ru', '6. Курсы ЦБ, адрес без www'),
+      ]);
     }
 
     document.getElementById('again').addEventListener('click', run);
