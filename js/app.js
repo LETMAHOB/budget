@@ -1,0 +1,238 @@
+// Каркас приложения (этап 2): вход, нижнее меню, экраны-заглушки,
+// загрузка справочников и курсов. Экраны наполняются на этапах 3–6.
+
+import { supabase } from './supabase.js';
+import { APP_VERSION } from './config.js';
+import { loadRefs, cachedRefs } from './data.js';
+import { syncRates } from './rates.js';
+import { cacheClear } from './db.js';
+
+const root = document.getElementById('root');
+
+const state = {
+  signedIn: false,     // пока false, экраны приложения не рисуются (форма входа не перекрывается)
+  email: null,
+  refs: null,          // { accounts, categories, budgets, loadedAt }
+  refsFrom: null,      // 'сеть' | 'кэш'
+  refsError: null,
+  rates: null,         // { loaded, lastDate }
+  ratesError: null,
+  ratesBusy: false,
+};
+
+// ---------- утилиты ----------
+
+// Экранирование текста перед вставкой в HTML
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const fmtDateLong = (d) => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+const fmtTime = (iso) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
+// Иконки меню — линии, как в макетах
+const ICONS = {
+  today:    '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  feed:     '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  plus:     '<path d="M12 5v14M5 12h14"/>',
+  reports:  '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  accounts: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/>',
+};
+const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// ---------- вход ----------
+
+function showLogin(message = '') {
+  state.signedIn = false;
+  root.innerHTML = `
+    <main class="login">
+      <img class="login-logo" src="icons/icon-192.png" alt="">
+      <h1>Бюджет</h1>
+      <form id="login-form" autocomplete="on">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="login-error" id="login-error">${esc(message)}</p>
+        <button type="submit" class="btn-primary">Войти</button>
+      </form>
+    </main>`;
+
+  const form = document.getElementById('login-form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = document.getElementById('login-error');
+    const button = form.querySelector('button');
+    if (!navigator.onLine) {
+      errorEl.textContent = 'Нет сети. Для первого входа нужен интернет.';
+      return;
+    }
+    button.disabled = true;
+    button.textContent = 'Вхожу…';
+    errorEl.textContent = '';
+    const { error } = await supabase.auth.signInWithPassword({
+      email: form.email.value.trim(),
+      password: form.password.value,
+    });
+    if (error) {
+      errorEl.textContent = /invalid login credentials/i.test(error.message)
+        ? 'Неверный email или пароль.'
+        : `Не удалось войти: ${error.message}`;
+      button.disabled = false;
+      button.textContent = 'Войти';
+      return;
+    }
+    startApp();
+  });
+}
+
+async function logout() {
+  await supabase.auth.signOut();
+  await cacheClear();
+  Object.assign(state, { signedIn: false, email: null, refs: null, refsFrom: null, refsError: null, rates: null, ratesError: null });
+  location.hash = '';
+  showLogin();
+}
+
+// ---------- экраны ----------
+
+function screenToday() {
+  const r = state.refs;
+  const expense = r?.categories.filter((c) => c.kind === 'expense').length ?? 0;
+  const income = r?.categories.filter((c) => c.kind === 'income').length ?? 0;
+
+  let ratesLine;
+  if (state.ratesBusy) ratesLine = 'загружаю…';
+  else if (state.ratesError) ratesLine = `<span class="bad">${esc(state.ratesError)}</span>`;
+  else if (state.rates) ratesLine = `последняя дата ${esc(state.rates.lastDate ?? '—')}, загружено сейчас: ${state.rates.loaded}`;
+  else ratesLine = navigator.onLine ? '—' : 'нет сети';
+
+  const refsLine = state.refsError
+    ? `<span class="bad">${esc(state.refsError)}</span>`
+    : r ? `${state.refsFrom === 'сеть' ? 'из базы' : 'сохранённые на телефоне'}, ${esc(fmtTime(r.loadedAt))}` : 'загружаю…';
+
+  return `
+    <header class="screen-head">
+      <p class="screen-date">${esc(fmtDateLong(new Date()))}</p>
+      <h1>Сегодня</h1>
+    </header>
+    <section class="card">
+      <h2>Каркас работает</h2>
+      <dl class="diag">
+        <dt>Версия</dt><dd>${esc(APP_VERSION)}</dd>
+        <dt>Вход</dt><dd>${esc(state.email ?? '—')}</dd>
+        <dt>Сеть</dt><dd>${navigator.onLine ? 'есть' : '<span class="warn">нет</span>'}</dd>
+        <dt>Режим</dt><dd>${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'с экрана «Домой»' : 'в браузере'}</dd>
+        <dt>Справочники</dt><dd>${refsLine}</dd>
+        <dt>Категорий</dt><dd>${r ? `${r.categories.length} (расходы ${expense}, доходы ${income})` : '—'}</dd>
+        <dt>Счетов</dt><dd>${r ? r.accounts.length : '—'}</dd>
+        <dt>Лимитов</dt><dd>${r ? r.budgets.length : '—'}</dd>
+        <dt>Курсы</dt><dd>${ratesLine}</dd>
+      </dl>
+      <p class="muted">Главная с бюджетом и лимитами появится на этапе 5.</p>
+    </section>
+    <button class="btn-secondary" id="logout">Выйти</button>`;
+}
+
+const placeholder = (title, text) => `
+  <header class="screen-head"><h1>${esc(title)}</h1></header>
+  <section class="card"><p class="muted">${esc(text)}</p></section>`;
+
+const SCREENS = {
+  today:    screenToday,
+  feed:     () => placeholder('Лента', 'Лента операций появится на этапе 3.'),
+  new:      () => placeholder('Новая операция', 'Ввод операции появится на этапе 3.'),
+  reports:  () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
+  accounts: () => placeholder('Счета', 'Счета и переводы появятся на этапе 4.'),
+};
+
+const NAV = [
+  ['today', 'Сегодня'],
+  ['feed', 'Лента'],
+  ['new', ''],
+  ['reports', 'Отчёты'],
+  ['accounts', 'Счета'],
+];
+
+function currentRoute() {
+  const r = location.hash.slice(1);
+  return SCREENS[r] ? r : 'today';
+}
+
+function render() {
+  if (!state.signedIn) return;   // догрузка могла закончиться уже после выхода
+  const route = currentRoute();
+  const offline = navigator.onLine ? '' : '<div class="offline">Нет сети — показаны сохранённые данные</div>';
+  root.innerHTML = `
+    ${offline}
+    <main class="screen">${SCREENS[route]()}</main>
+    <nav class="tabbar">
+      ${NAV.map(([id, label]) => id === 'new'
+        ? `<a href="#new" class="tab-plus${route === 'new' ? ' active' : ''}" aria-label="Новая операция">${icon('plus')}</a>`
+        : `<a href="#${id}" class="tab${route === id ? ' active' : ''}">${icon(id)}<span>${label}</span></a>`).join('')}
+    </nav>`;
+  document.getElementById('logout')?.addEventListener('click', logout);
+}
+
+// ---------- запуск ----------
+
+async function refresh() {
+  if (!navigator.onLine || !state.signedIn) return;
+  try {
+    state.refs = await loadRefs();
+    state.refsFrom = 'сеть';
+    state.refsError = null;
+  } catch (e) {
+    state.refsError = e.message;
+  }
+  render();
+
+  state.ratesBusy = true;
+  render();
+  try {
+    state.rates = await syncRates(state.refs?.accounts ?? []);
+    state.ratesError = null;
+  } catch (e) {
+    state.ratesError = e.message;
+  }
+  state.ratesBusy = false;
+  render();
+}
+
+let started = false;
+
+async function startApp() {
+  const { data } = await supabase.auth.getSession();
+  state.email = data.session?.user?.email ?? null;
+  state.signedIn = true;
+
+  // Сначала показываем сохранённое на телефоне — экран появляется сразу, даже без сети
+  const cached = await cachedRefs();
+  if (cached) {
+    state.refs = cached;
+    state.refsFrom = 'кэш';
+  }
+  render();
+
+  if (!started) {
+    started = true;
+    window.addEventListener('hashchange', render);
+    window.addEventListener('offline', render);
+    window.addEventListener('online', refresh);
+  }
+  refresh();
+}
+
+async function boot() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service worker:', e));
+  }
+
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') showLogin('Сессия завершена. Войдите снова.');
+  });
+
+  const { data } = await supabase.auth.getSession();
+  if (data.session) startApp();
+  else showLogin();
+}
+
+boot().catch((e) => {
+  root.innerHTML = `<main class="screen"><section class="card"><h2>Ошибка запуска</h2><p class="bad">${esc(e.message)}</p></section></main>`;
+});

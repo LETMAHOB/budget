@@ -2,11 +2,22 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Бюджет</title>
+
+  <!-- Установка на экран «Домой» -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Бюджет">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#F6F7F9">
+
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
 </head>
-<body style="font-family: -apple-system, sans-serif; padding: 24px;">
-  <h1>Бюджет</h1>
-  <p>Этап 0: GitHub Pages работает.</p>
+<body>
+  <div id="root"><p class="loading">Загрузка…</p></div>
 </body>
 </html>

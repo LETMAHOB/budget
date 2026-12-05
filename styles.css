@@ -1,0 +1,163 @@
+/* Цвета из раздела 7 ТЗ */
+:root {
+  --bg: #F6F7F9;
+  --card: #FFFFFF;
+  --text: #111418;
+  --muted: #5B6370;
+  --line: #E6E8EC;
+  --accent: #2B50D6;
+  --income: #0B7A60;
+  --danger: #B42318;
+  --warn: #E8873A;
+  --tabbar-h: 64px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a { color: inherit; text-decoration: none; }
+
+.loading { text-align: center; color: var(--muted); margin-top: 40vh; }
+.muted { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+.bad { color: var(--danger); }
+.warn { color: var(--warn); }
+
+/* ---------- экран ---------- */
+
+.screen {
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px);
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.screen-head { margin: 8px 4px 16px; }
+.screen-head h1 { font-size: 30px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
+.screen-date { margin: 0 0 2px; color: var(--muted); font-size: 14px; }
+.screen-date::first-letter { text-transform: uppercase; }
+
+.card {
+  background: var(--card);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, .05);
+}
+.card h2 { font-size: 17px; margin: 0 0 12px; }
+
+.diag {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 15px;
+}
+.diag dt { color: var(--muted); }
+.diag dd { margin: 0; word-break: break-word; }
+
+.offline {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
+  background: var(--warn);
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- кнопки ---------- */
+
+.btn-primary, .btn-secondary {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 15px;
+  font-size: 17px;
+  font-weight: 600;
+  font-family: inherit;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:disabled { opacity: .6; }
+.btn-secondary { background: var(--card); color: var(--danger); box-shadow: 0 1px 2px rgba(17, 20, 24, .05); }
+
+/* ---------- вход ---------- */
+
+.login {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 12vh) 24px 24px;
+  text-align: center;
+}
+.login-logo { width: 72px; height: 72px; border-radius: 18px; }
+.login h1 { font-size: 28px; margin: 12px 0 28px; }
+.login form { text-align: left; }
+.login label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+.login input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 14px;
+  font-size: 17px;            /* ≥16px: iOS не увеличивает страницу при вводе */
+  font-family: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+}
+.login input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.login-error { min-height: 20px; color: var(--danger); font-size: 14px; margin: 0 0 12px; }
+
+/* ---------- нижнее меню ---------- */
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: rgba(255, 255, 255, .94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tab svg { width: 24px; height: 24px; }
+.tab.active { color: var(--accent); }
+
+.tab-plus {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(43, 80, 214, .35);
+}
+.tab-plus svg { width: 26px; height: 26px; }
