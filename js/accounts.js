@@ -23,13 +23,13 @@ function setTotalCur(c) {
 const col = (row, cur) => row[`balance_${cur.toLowerCase()}`];
 const totalCol = (row, cur) => row[`total_${cur.toLowerCase()}`];
 
-function accountIcon(currency) {
+export function accountIcon(currency) {
   const { bg, fg } = curColors(currency);
   const s = curSym(currency) ?? currency.slice(0, 1);
   return `<span class="acc-icon" style="background:${bg};color:${fg}">${esc(s)}</span>`;
 }
 
-function subtitle(a) {
+export function subtitle(a) {
   return a.kind === 'card' ? 'Карта' : `${KIND_LABELS[a.kind]} · ${curName(a.currency)}`;
 }
 

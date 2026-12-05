@@ -182,3 +182,32 @@ export async function loadReport(month, currency, today) {
 }
 
 export const cachedReport = (month, currency) => cacheGet(`report:${month.slice(0, 7)}:${currency}`);
+
+// ---------- настройки и экспорт (этап 6, 008_settings.sql) ----------
+
+// id = null — новая категория; проверки (пустое имя, дубль, тип расходов) — в базе
+export async function saveCategory({ id = null, kind, name, spendType, icon }) {
+  return check(await supabase.rpc('save_category', {
+    p_id: id, p_kind: kind, p_name: name, p_spend_type: spendType ?? null, p_icon: icon ?? null,
+  }), 'Категория');
+}
+
+// Архив и возврат: служебные категории база архивировать не даст (триггер categories_protect)
+export async function setCategoryArchived(id, archived) {
+  check(await supabase.from('categories').update({ archived_at: archived ? new Date().toISOString() : null }).eq('id', id), 'Категория');
+}
+
+// Вернуть счёт из архива (архивирует — archiveAccount: только с нулевым остатком)
+export async function restoreAccount(id) {
+  check(await supabase.from('accounts').update({ archived_at: null }).eq('id', id), 'Счёт');
+}
+
+// dir = -1 — выше, 1 — ниже (внутри группы на экране «Счета»)
+export async function moveAccount(id, dir) {
+  check(await supabase.rpc('move_account', { p_account: id, p_dir: dir }), 'Порядок счетов');
+}
+
+// Все операции одним CSV-текстом — собирает база (export_csv)
+export async function exportCsv() {
+  return check(await supabase.rpc('export_csv'), 'Экспорт');
+}

@@ -50,7 +50,10 @@ export function screenHome(state) {
     html: `
       <header class="screen-head home-head">
         <div><p class="screen-date">${esc(fmtDateLong(new Date()))}</p><h1>Сегодня</h1></div>
-        <a href="#limits" class="round-btn" aria-label="Все лимиты">${svgIcon('adjustment', 22)}</a>
+        <div class="head-btns">
+          <a href="#limits" class="round-btn" aria-label="Все лимиты">${svgIcon('adjustment', 22)}</a>
+          <a href="#settings" class="round-btn" aria-label="Настройки">${svgIcon('gear', 22)}</a>
+        </div>
       </header>
       <div id="home-body"><p class="muted">Загружаю…</p></div>
       <div class="home-foot" id="home-foot"></div>`,
@@ -64,10 +67,8 @@ export function screenHome(state) {
       function draw() {
         const body = root.querySelector('#home-body');
         root.querySelector('#home-foot').innerHTML = `
-          Версия ${esc(APP_VERSION)} · ${esc(ctx.state.email ?? '')}
-          ${ctx.state.pendingCount ? ` · <span class="warn">не отправлено: ${ctx.state.pendingCount}</span>` : ''}
-          · <button type="button" class="link-btn" id="logout">Выйти</button>`;
-        root.querySelector('#logout').addEventListener('click', ctx.logout);
+          Версия ${esc(APP_VERSION)}
+          ${ctx.state.pendingCount ? ` · <span class="warn">не отправлено: ${ctx.state.pendingCount}</span>` : ''}`;
 
         if (!data) {
           body.innerHTML = `<section class="card"><p class="${error ? 'bad' : 'muted'}">${esc(error
