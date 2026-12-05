@@ -46,3 +46,27 @@ export function parseAmount(text) {
   if (!/^-?\d+(\.\d{0,2})?$/.test(t)) return NaN;
   return Number(t);
 }
+
+// «98,7к», «174к», «1,2 млн» — подписи на графиках
+export function compact(n) {
+  const a = Math.abs(Number(n) || 0);
+  const sign = n < 0 ? '−' : '';
+  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace('.', ',')} млн`;
+  if (a >= 1e3) return `${sign}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace('.', ',').replace(',0', '')}к`;
+  return `${sign}${Math.round(a)}`;
+}
+
+export const monthName = (iso) => {
+  const s = new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(new Date(`${iso.slice(0, 7)}-01T00:00:00`));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+export const monthYear = (iso) => {
+  const s = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(`${iso.slice(0, 7)}-01T00:00:00`));
+  return (s.charAt(0).toUpperCase() + s.slice(1)).replace(' г.', '');
+};
+// «23 сентября»
+export const dayMonth = (iso) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(`${iso}T00:00:00`));
+// «в октябре»
+export const inMonth = (iso) => `в ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).formatToParts(new Date(`${iso.slice(0, 7)}-15T00:00:00`)).find((p) => p.type === 'month').value.replace(/ь$|й$/, 'е').replace(/т$/, 'те')}`;
+
+export const DISPLAY_CURRENCIES = ['RUB', 'THB', 'USD', 'CNY'];

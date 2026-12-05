@@ -2,13 +2,15 @@
 // Экраны наполняются по этапам ТЗ; ещё не готовые — заглушки.
 
 import { supabase, isNetworkError } from './supabase.js';
-import { APP_VERSION } from './config.js';
 import { loadRefs, cachedRefs, loadBalances, cachedBalances } from './data.js';
 import { syncRates } from './rates.js';
 import { cacheClear } from './db.js';
 import { esc } from './fmt.js';
 import { screenAccounts, screenNewAccount, screenAccount } from './accounts.js';
 import { screenTransfer } from './transfer.js';
+import { screenHome } from './home.js';
+import { screenLimits } from './limits.js';
+import { screenReports } from './reports.js';
 import { screenFeed } from './feed.js';
 import { screenOperation } from './operation.js';
 import { flushQueue, pendingOps } from './queue.js';
@@ -32,8 +34,6 @@ const state = {
 
 // ---------- утилиты ----------
 
-const fmtDateLong = (d) => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-const fmtTime = (iso) => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 // Иконки меню — линии, как в макетах
 const ICONS = {
@@ -100,62 +100,17 @@ async function logout() {
 
 // ---------- экраны ----------
 
-function screenToday() {
-  const r = state.refs;
-  const expense = r?.categories.filter((c) => c.kind === 'expense').length ?? 0;
-  const income = r?.categories.filter((c) => c.kind === 'income').length ?? 0;
-
-  let ratesLine;
-  if (state.ratesBusy) ratesLine = 'загружаю…';
-  else if (state.ratesError) ratesLine = `<span class="${state.ratesOffline ? 'warn' : 'bad'}">${esc(state.ratesError)}</span>`;
-  else if (state.offlineRefs) ratesLine = 'нет связи';
-  else if (state.rates) ratesLine = `последняя дата ${esc(state.rates.lastDate ?? '—')}, загружено сейчас: ${state.rates.loaded}`;
-  else ratesLine = navigator.onLine ? '—' : 'нет сети';
-
-  let refsLine;
-  if (state.refsError) refsLine = `<span class="bad">${esc(state.refsError)}</span>`;
-  else if (!r) refsLine = state.offlineRefs ? '<span class="warn">нет связи с базой</span>' : 'загружаю…';
-  else refsLine = `${state.refsFrom === 'сеть' ? 'из базы' : 'сохранённые на телефоне'}, ${esc(fmtTime(r.loadedAt))}`
-    + (state.offlineRefs ? ' <span class="warn">(сейчас нет связи с базой)</span>' : '');
-
-  return `
-    <header class="screen-head">
-      <p class="screen-date">${esc(fmtDateLong(new Date()))}</p>
-      <h1>Сегодня</h1>
-    </header>
-    <section class="card">
-      <h2>Каркас работает</h2>
-      <dl class="diag">
-        <dt>Версия</dt><dd>${esc(APP_VERSION)}</dd>
-        <dt>Вход</dt><dd>${esc(state.email ?? '—')}</dd>
-        <dt>Сеть</dt><dd>${navigator.onLine ? 'есть' : '<span class="warn">нет</span>'}</dd>
-        <dt>Режим</dt><dd>${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'с экрана «Домой»' : 'в браузере'}</dd>
-        <dt>Справочники</dt><dd>${refsLine}</dd>
-        <dt>Категорий</dt><dd>${r ? `${r.categories.length} (расходы ${expense}, доходы ${income})` : '—'}</dd>
-        <dt>Счетов</dt><dd>${r ? r.accounts.length : '—'}</dd>
-        <dt>Лимитов</dt><dd>${r ? r.budgets.length : '—'}</dd>
-        <dt>Курсы</dt><dd>${ratesLine}</dd>
-        <dt>Не отправлено</dt><dd>${state.pendingCount ? `<span class="warn">${state.pendingCount}</span>` : '0'}</dd>
-      </dl>
-      <p class="muted">Главная с бюджетом и лимитами появится на этапе 5. Счета — на вкладке «Счета».</p>
-    </section>
-    <button class="btn-secondary" id="logout">Выйти</button>`;
-}
-
-const placeholder = (title, text) => `
-  <header class="screen-head"><h1>${esc(title)}</h1></header>
-  <section class="card"><p class="muted">${esc(text)}</p></section>`;
-
 // Экран возвращает HTML-строку или объект { html, bind, keep, hideNav, navActive }:
 //   bind(root, ctx) — навесить обработчики после отрисовки
 //   keep — не перерисовывать при фоновых обновлениях (формы: введённое не пропадает)
 //   hideNav — без нижнего меню (полноэкранные формы)
 const SCREENS = {
-  today:         screenToday,
+  today:         () => screenHome(state),
+  limits:        () => screenLimits(state),
   feed:          () => screenFeed(state),
   new:           () => screenOperation(state),
   edit:          (id) => screenOperation(state, { id }),
-  reports:       () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
+  reports:       () => screenReports(state),
   accounts:      () => screenAccounts(state),
   'account-new': () => screenNewAccount(),
   account:         (id) => screenAccount(state, id),
@@ -212,8 +167,7 @@ function render() {
 
   shownRoute = key;
   shownKeep = !!screen.keep;
-  document.getElementById('logout')?.addEventListener('click', logout);
-  currentView = screen.bind?.(root, { state, render, refresh, dataChanged }) ?? null;
+  currentView = screen.bind?.(root, { state, render, refresh, dataChanged, logout }) ?? null;
 }
 
 function onRouteChange() {

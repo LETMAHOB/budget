@@ -83,20 +83,20 @@ export async function createAccount({ name, currency, kind, opening, date }) {
 
 // ---------- лента (функция feed: операции месяца, итоги по дням и за месяц) ----------
 
-// Ключ кэша — месяц без фильтров: такие ленты сохраняются для показа без сети
-const feedKey = (month) => `feed:${month.slice(0, 7)}`;
+// Ключ кэша — месяц и валюта без фильтров: такие ленты сохраняются для показа без сети
+const feedKey = (month, currency) => `feed2:${month.slice(0, 7)}:${currency}`;
 
-export async function loadFeed({ month, account = null, category = null, search = '' }) {
+export async function loadFeed({ month, account = null, category = null, search = '', currency = 'RUB' }) {
   // Пустой фильтр — null, а не '': пустую строку база не может прочитать как id (uuid)
   const data = check(await supabase.rpc('feed', {
-    p_month: month, p_account: account || null, p_category: category || null, p_search: search || null,
+    p_month: month, p_account: account || null, p_category: category || null, p_search: search || null, p_currency: currency,
   }), 'Лента');
   const result = { ...data, loadedAt: new Date().toISOString() };
-  if (!account && !category && !search) await cacheSet(feedKey(month), result);
+  if (!account && !category && !search) await cacheSet(feedKey(month, currency), result);
   return result;
 }
 
-export const cachedFeed = (month) => cacheGet(feedKey(month));
+export const cachedFeed = (month, currency) => cacheGet(feedKey(month, currency));
 
 // ---------- одна операция: изменить и удалить (только онлайн, раздел 9 ТЗ) ----------
 
@@ -140,3 +140,45 @@ export async function archiveAccount(id) {
   const { error } = await supabase.rpc('archive_account', { p_account: id });
   if (error) throw new Error(error.message);
 }
+
+// ---------- главная, лимиты, отчёты (этап 5; расчёты — функции в базе, 006_reports.sql) ----------
+
+// Главная в батах: в них задан бюджет (решение 05.12.2026)
+export async function loadHome(today) {
+  const data = check(await supabase.rpc('home', { p_currency: 'THB', p_today: today }), 'Главная');
+  const result = { ...data, loadedAt: new Date().toISOString() };
+  await cacheSet('home', result);
+  return result;
+}
+
+export const cachedHome = () => cacheGet('home');
+
+export async function loadLimits(month, today) {
+  const [categories, overview] = await Promise.all([
+    supabase.rpc('month_categories', { p_month: month, p_currency: 'THB', p_today: today }).then((r) => check(r, 'Лимиты')),
+    supabase.rpc('month_overview', { p_month: month, p_currency: 'THB', p_today: today }).then((r) => check(r, 'Бюджет')),
+  ]);
+  const result = { categories, overview, loadedAt: new Date().toISOString() };
+  await cacheSet(`limits:${month.slice(0, 7)}`, result);
+  return result;
+}
+
+export const cachedLimits = (month) => cacheGet(`limits:${month.slice(0, 7)}`);
+
+// p_category = null — бюджет месяца; amount = null — снять
+export async function setBudget(categoryId, amount, month) {
+  const { error } = await supabase.rpc('set_budget', { p_category: categoryId, p_amount: amount, p_month: month });
+  if (error) throw new Error(error.message);
+}
+
+export async function loadReport(month, currency, today) {
+  const [report, categories] = await Promise.all([
+    supabase.rpc('report', { p_month: month, p_currency: currency, p_today: today }).then((r) => check(r, 'Отчёт')),
+    supabase.rpc('month_categories', { p_month: month, p_currency: currency, p_today: today }).then((r) => check(r, 'Категории')),
+  ]);
+  const result = { ...report, categories, loadedAt: new Date().toISOString() };
+  await cacheSet(`report:${month.slice(0, 7)}:${currency}`, result);
+  return result;
+}
+
+export const cachedReport = (month, currency) => cacheGet(`report:${month.slice(0, 7)}:${currency}`);

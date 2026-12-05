@@ -6,7 +6,8 @@ import { iconTile, categoryColors } from './icons.js';
 // op — строка v_ops или неотправленная операция из очереди (у неё нет названий — берём из refs).
 // perspective — id счёта, с точки зрения которого показываем перевод (история счёта):
 //   пришло на этот счёт → «+зачисление», ушло с него → «−списание».
-export function opRowHtml(op, { pending = false, perspective = null, refs = null } = {}) {
+// eq — валюта «≈ …» под суммой (лента — выбранная, главная — бат); берётся op.amount_cur из базы
+export function opRowHtml(op, { pending = false, perspective = null, refs = null, eq = 'THB' } = {}) {
   const acc = (id) => refs?.accounts.find((a) => a.id === id);
   const cat = refs?.categories.find((c) => c.id === op.category_id);
   const account = op.account_name ?? acc(op.account_id)?.name ?? '—';
@@ -21,7 +22,8 @@ export function opRowHtml(op, { pending = false, perspective = null, refs = null
     colors = categoryColors(cat ?? { kind: op.kind, spend_type: op.spend_type });
     main = (op.kind === 'expense' ? '−' : '+') + money(op.amount, op.currency);
     amtClass = op.kind === 'expense' ? 'amt-exp' : 'amt-inc';
-    if (op.currency !== 'THB' && op.amount_thb != null) second = `≈ ${money(op.amount_thb, 'THB', { whole: true })}`;
+    const eqAmount = op.amount_cur ?? (eq === 'THB' ? op.amount_thb : eq === 'RUB' ? op.amount_rub : null);
+    if (op.currency !== eq && eqAmount != null) second = `≈ ${money(eqAmount, eq, { whole: true })}`;
     sub = account;
   } else if (op.kind === 'transfer') {
     title = 'Перевод';

@@ -447,3 +447,93 @@ a.acc-row { color: inherit; }
 #acc-archive .btn-secondary:disabled { color: var(--muted); }
 .center { text-align: center; }
 button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; color: var(--text); white-space: nowrap; }
+
+/* ---------- 7.1 Главная ---------- */
+.home-head { display: flex; justify-content: space-between; align-items: flex-end; }
+.round-btn {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--card); color: var(--text);
+  display: flex; align-items: center; justify-content: center; font: inherit; font-size: 22px;
+  box-shadow: 0 1px 2px rgba(17, 20, 24, .08);
+}
+.round-btn:disabled { opacity: .35; }
+.hero { background: #14171C; color: #fff; border-radius: 20px; padding: 18px; margin-bottom: 8px; }
+.hero-label { color: #A9B0BB; font-size: 15px; }
+.hero-amount { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 14px; }
+.hero-amount span { font-size: 18px; font-weight: 500; color: #A9B0BB; letter-spacing: 0; }
+.hero-bar { position: relative; height: 10px; border-radius: 5px; background: #2A2F37; }
+.hero-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #6E8BF0; }
+.hero-bar.warn i { background: var(--warn); }
+.hero-bar.over i { background: #E5484D; }
+.hero-bar b { position: absolute; top: -4px; width: 2px; height: 18px; background: #fff; border-radius: 1px; }
+.hero-row { display: flex; justify-content: space-between; color: #A9B0BB; font-size: 14px; margin-top: 8px; }
+.hero-row span:last-child { color: #fff; font-weight: 600; }
+.hero-btn { display: inline-block; margin-top: 12px; background: #fff; color: #14171C; border-radius: 12px; padding: 10px 16px; font-weight: 600; }
+.pill { display: inline-block; margin-top: 12px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.pill.up { background: rgba(232, 135, 58, .18); color: #F4A766; }
+.pill.down { background: rgba(11, 122, 96, .25); color: #6FD3B3; }
+.home-foot { color: var(--muted); font-size: 13px; text-align: center; margin: 24px 0 8px; }
+.link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--danger); }
+.op-row-link { color: inherit; }
+
+/* полоски лимитов (главная, «Все лимиты») */
+.limit-row { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; color: inherit; padding: 12px 0; }
+.limit-row + .limit-row { border-top: 1px solid var(--line); }
+.limit-top { display: flex; justify-content: space-between; gap: 8px; font-size: 16px; }
+.limit-top span:last-child { color: var(--muted); white-space: nowrap; }
+.limit-top b { color: var(--text); }
+.limit-top b.bad { color: var(--danger); }
+.bar { display: block; height: 8px; border-radius: 4px; background: #ECEEF1; margin: 8px 0 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.bar.warn i { background: var(--warn); }
+.bar.over i { background: var(--danger); }
+.bar.thin { height: 6px; margin: 6px 0 0; }
+.limit-note { font-size: 14px; color: var(--muted); }
+.limit-note.warn { color: #B4541A; }
+.limit-note.over { color: var(--danger); }
+
+/* ---------- 7.8 Все лимиты ---------- */
+.lim-card { display: block; width: 100%; text-align: left; border: 0; font: inherit; color: inherit; }
+.lim-empty .muted-label { margin-top: 6px; display: block; }
+.dashed-btn {
+  display: block; width: 100%; margin: 12px 0; padding: 15px; border: 1.5px dashed #C3C8CF; border-radius: 14px;
+  background: transparent; color: var(--accent); font: inherit; font-size: 17px; font-weight: 600;
+}
+.lim-edit .btn-row { margin-top: 8px; }
+.lim-edit .btn-secondary { margin-top: 4px; }
+.field-select { display: block; width: 100%; margin-top: 6px; padding: 10px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+
+/* ---------- 7.6 Отчёты ---------- */
+.rep-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.month-switch { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; }
+.month-switch .round-btn { width: 36px; height: 36px; font-size: 20px; }
+.rep-total { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+.delta { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.delta.up { color: #B4541A; }
+.delta.down { color: var(--income); }
+.chart { display: block; width: 100%; height: auto; }
+.chart .axis { font-size: 11px; fill: #8A919C; }
+.chart .bar-label { font-size: 11px; fill: #3C434D; font-weight: 600; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 13px; margin-top: 6px; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend .ln { display: inline-block; width: 16px; height: 3px; border-radius: 2px; }
+.chart-legend .ln.dash { height: 0; border-top: 2px dashed; background: none; }
+.types { display: flex; align-items: center; gap: 12px; }
+.donut { width: 140px; flex: none; }
+.donut-small { font-size: 11px; fill: #8A919C; }
+.donut-big { font-size: 15px; font-weight: 700; fill: #111418; }
+.types-legend { flex: 1; display: grid; gap: 8px; font-size: 14px; }
+.types-legend div { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: start; }
+.types-legend i { width: 10px; height: 10px; border-radius: 3px; margin-top: 4px; }
+.types-legend small { display: block; color: var(--muted); font-size: 13px; }
+.card-title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.card-title-row h2 { margin: 0; }
+.card-title-row .inc { color: var(--income); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.cat-bar { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; background: none; padding: 7px 0; font: inherit; color: inherit; text-align: left; }
+.op-icon.small { width: 34px; height: 34px; border-radius: 10px; }
+.cat-bar-main { flex: 1; min-width: 0; }
+.cat-bar-top { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+.cat-bar-top span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-bar-top span:last-child { color: var(--muted); white-space: nowrap; }
+.cat-bar-top b { color: var(--text); }
+.card-title-row { flex-wrap: wrap; }
+.card-title-row .muted-label { font-size: 13px; }

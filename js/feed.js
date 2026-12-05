@@ -2,7 +2,7 @@
 // Операции, итоги дней и итоги месяца приходят готовыми из функции feed() в базе —
 // здесь только показ, фильтры и неотправленные операции из очереди.
 
-import { money, esc } from './fmt.js';
+import { money, esc, curSym, curName, DISPLAY_CURRENCIES } from './fmt.js';
 import { svgIcon } from './icons.js';
 import { opRowHtml, bindOpRows, openOperation } from './oprow.js';
 import { loadFeed, cachedFeed, deleteOp } from './data.js';
@@ -10,13 +10,14 @@ import { pendingOps, dropPending } from './queue.js';
 import { isNetworkError } from './supabase.js';
 import { todayIso } from './rates.js';
 
-// Фильтры живут, пока открыто приложение: вернулись в ленту — те же фильтры
-const filters = { month: `${todayIso().slice(0, 7)}-01`, account: '', category: '', search: '' };
+// Фильтры живут, пока открыто приложение: вернулись в ленту — те же фильтры.
+// Валюта сумм — по умолчанию рубли при каждом запуске (решение 05.12.2026).
+const filters = { month: `${todayIso().slice(0, 7)}-01`, account: '', category: '', search: '', currency: 'RUB' };
 const hasFilters = () => !!(filters.account || filters.category || filters.search.trim());
 
 // Переход в ленту с фильтром по категории (понадобится отчётам)
-export function openFeedWithCategory(categoryId, month) {
-  Object.assign(filters, { category: categoryId, account: '', search: '' }, month ? { month } : {});
+export function openFeedWithCategory(categoryId, month, currency) {
+  Object.assign(filters, { category: categoryId, account: '', search: '' }, month ? { month } : {}, currency ? { currency } : {});
   location.hash = '#feed';
 }
 
@@ -90,7 +91,9 @@ export function screenFeed(state) {
           + sel('category', filters.category, opt('', 'Все категории', filters.category)
             + `<optgroup label="Расходы">${cats.filter((c) => c.kind === 'expense').map((c) => opt(c.id, c.name, filters.category)).join('')}</optgroup>`
             + `<optgroup label="Доходы">${cats.filter((c) => c.kind === 'income').map((c) => opt(c.id, c.name, filters.category)).join('')}</optgroup>`,
-            filters.category ? (catById(filters.category)?.name ?? 'Категория') : 'Все категории');
+            filters.category ? (catById(filters.category)?.name ?? 'Категория') : 'Все категории')
+          + sel('currency', filters.currency, DISPLAY_CURRENCIES.map((c) => opt(c, `${curSym(c)} ${curName(c)}`, filters.currency)).join(''),
+            `${curSym(filters.currency)} ${curName(filters.currency)}`);
         root.querySelectorAll('#fchips select').forEach((s) => s.addEventListener('change', () => {
           filters[s.name] = s.value;
           drawChips();
@@ -120,8 +123,8 @@ export function screenFeed(state) {
 
         const s = data?.summary;
         summaryEl.innerHTML = totalsOk && s ? `
-          <span>Расходы <b>${money(s.expense_thb, 'THB', { whole: true })}</b></span>
-          <span>Доходы <b class="inc">${money(s.income_rub, 'RUB', { whole: true })}</b></span>
+          <span>Расходы <b>${money(s.expense_cur, filters.currency, { whole: true })}</b></span>
+          <span>Доходы <b class="inc">${money(s.income_cur, filters.currency, { whole: true })}</b></span>
           <span>${s.ops_count} ${plural(s.ops_count, 'операция', 'операции', 'операций')}</span>
           ${fromCache ? '<span class="warn">сохранено, без сети</span>' : ''}`
           : `<span class="muted">${data && fromCache && hasFilters() ? 'Без сети итоги с фильтрами недоступны' : ''}</span>`;
@@ -147,12 +150,12 @@ export function screenFeed(state) {
         listEl.innerHTML = [...days.keys()].sort().reverse().map((day) => {
           const t = dayTotals.get(day);
           const totals = t ? [
-            Number(t.expense_thb) ? `−${money(t.expense_thb, 'THB', { whole: true })}` : '',
-            Number(t.income_rub) ? `+${money(t.income_rub, 'RUB', { whole: true })}` : '',
+            Number(t.expense_cur) ? `−${money(t.expense_cur, filters.currency, { whole: true })}` : '',
+            Number(t.income_cur) ? `+${money(t.income_cur, filters.currency, { whole: true })}` : '',
           ].filter(Boolean).join(' · ') : '';
           return `
             <div class="group-head"><span>${esc(dayLabel(day))}</span><span>${esc(totals)}</span></div>
-            <section class="card card-list">${days.get(day).map(([op, isP]) => opRowHtml(op, { pending: isP, refs: refs() })).join('')}</section>`;
+            <section class="card card-list">${days.get(day).map(([op, isP]) => opRowHtml(op, { pending: isP, refs: refs(), eq: filters.currency })).join('')}</section>`;
         }).join('');
 
         bindRows(listEl);
@@ -192,7 +195,7 @@ export function screenFeed(state) {
           }
         }
         if (!result && !loadError) {
-          result = (await cachedFeed(filters.month)) ?? null;
+          result = (await cachedFeed(filters.month, filters.currency)) ?? null;
           cached = true;
         }
         if (my !== seq) return;      // пока грузили, фильтры сменились — этот ответ устарел
