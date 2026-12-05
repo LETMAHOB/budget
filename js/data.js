@@ -29,7 +29,23 @@ export async function loadRefs() {
     categories = await fetchCategories();
   }
 
-  const refs = { accounts, categories, budgets, loadedAt: new Date().toISOString() };
+  // Для экрана ввода: частота категорий, последние курсы (подсказка «≈ ₽…» без сети), месяцы с операциями
+  const [usage, rates, months] = await Promise.all([
+    supabase.from('v_category_usage').select('category_id, uses_60d, last_used').then((r) => check(r, 'Частота категорий')),
+    supabase.from('rates').select('rate_date, currency, rub_per_unit').order('rate_date', { ascending: false }).limit(60)
+      .then((r) => check(r, 'Курсы')),
+    supabase.from('v_month_summary').select('month').order('month', { ascending: false }).then((r) => check(r, 'Месяцы')),
+  ]);
+
+  // Последний известный курс каждой валюты: строки уже отсортированы по дате, берём первую
+  const latestRates = {};
+  for (const r of rates) if (!(r.currency in latestRates)) latestRates[r.currency] = { rate: Number(r.rub_per_unit), date: r.rate_date };
+
+  const refs = {
+    accounts, categories, budgets, usage, latestRates,
+    months: months.map((m) => m.month),
+    loadedAt: new Date().toISOString(),
+  };
   await cacheSet('refs', refs);
   return refs;
 }
@@ -63,4 +79,36 @@ export async function createAccount({ name, currency, kind, opening, date }) {
   });
   if (error) throw new Error(error.message);
   return data;
+}
+
+// ---------- лента (функция feed: операции месяца, итоги по дням и за месяц) ----------
+
+// Ключ кэша — месяц без фильтров: такие ленты сохраняются для показа без сети
+const feedKey = (month) => `feed:${month.slice(0, 7)}`;
+
+export async function loadFeed({ month, account = null, category = null, search = '' }) {
+  const data = check(await supabase.rpc('feed', {
+    p_month: month, p_account: account, p_category: category, p_search: search || null,
+  }), 'Лента');
+  const result = { ...data, loadedAt: new Date().toISOString() };
+  if (!account && !category && !search) await cacheSet(feedKey(month), result);
+  return result;
+}
+
+export const cachedFeed = (month) => cacheGet(feedKey(month));
+
+// ---------- одна операция: изменить и удалить (только онлайн, раздел 9 ТЗ) ----------
+
+export async function loadOp(id) {
+  // Из таблицы, а не из v_ops: нужен amount_acc как введён (во view он уже дополнен расчётом)
+  const rows = check(await supabase.from('operations').select('*').eq('id', id).limit(1), 'Операция');
+  return rows[0] ?? null;
+}
+
+export async function updateOp(id, fields) {
+  check(await supabase.from('operations').update(fields).eq('id', id), 'Изменение');
+}
+
+export async function deleteOp(id) {
+  check(await supabase.from('operations').delete().eq('id', id), 'Удаление');
 }

@@ -8,6 +8,9 @@ import { syncRates } from './rates.js';
 import { cacheClear } from './db.js';
 import { esc } from './fmt.js';
 import { screenAccounts, screenNewAccount } from './accounts.js';
+import { screenFeed } from './feed.js';
+import { screenOperation } from './operation.js';
+import { flushQueue, pendingOps } from './queue.js';
 
 const root = document.getElementById('root');
 
@@ -23,6 +26,7 @@ const state = {
   ratesBusy: false,
   ratesOffline: false, // ошибка курсов — из-за связи (оранжевым), а не поломка (красным)
   balances: null,      // { accounts: v_balances, groups: v_balance_groups, loadedAt }
+  pendingCount: 0,     // операций в очереди на отправку
 };
 
 // ---------- утилиты ----------
@@ -130,6 +134,7 @@ function screenToday() {
         <dt>Счетов</dt><dd>${r ? r.accounts.length : '—'}</dd>
         <dt>Лимитов</dt><dd>${r ? r.budgets.length : '—'}</dd>
         <dt>Курсы</dt><dd>${ratesLine}</dd>
+        <dt>Не отправлено</dt><dd>${state.pendingCount ? `<span class="warn">${state.pendingCount}</span>` : '0'}</dd>
       </dl>
       <p class="muted">Главная с бюджетом и лимитами появится на этапе 5. Счета — на вкладке «Счета».</p>
     </section>
@@ -146,8 +151,9 @@ const placeholder = (title, text) => `
 //   hideNav — без нижнего меню (полноэкранные формы)
 const SCREENS = {
   today:         screenToday,
-  feed:          () => placeholder('Лента', 'Лента операций появится на следующем этапе.'),
-  new:           () => placeholder('Новая операция', 'Ввод операции появится на следующем этапе.'),
+  feed:          () => screenFeed(state),
+  new:           () => screenOperation(state),
+  edit:          (id) => screenOperation(state, { id }),
   reports:       () => placeholder('Отчёты', 'Отчёты появятся на этапе 5.'),
   accounts:      () => screenAccounts(state),
   'account-new': () => screenNewAccount(),
@@ -161,27 +167,33 @@ const NAV = [
   ['accounts', 'Счета'],
 ];
 
+// #edit/<id> → маршрут 'edit' с параметром id
 function currentRoute() {
-  const r = location.hash.slice(1);
-  return SCREENS[r] ? r : 'today';
+  const [r, param] = location.hash.slice(1).split('/');
+  return SCREENS[r] ? { route: r, param, key: location.hash } : { route: 'today', param: undefined, key: '#today' };
 }
 
 let shownRoute = null;
 let shownKeep = false;
+let currentView = null;   // то, что вернул bind экрана: { update, destroy }
 
 function render() {
   if (!state.signedIn) return;   // догрузка могла закончиться уже после выхода
-  const route = currentRoute();
+  const { route, param, key } = currentRoute();
   const offline = navigator.onLine ? '' : '<div class="offline">Нет сети — показаны сохранённые данные</div>';
 
-  // Открытая форма: обновляем только полосу «нет сети», саму форму не трогаем
-  if (route === shownRoute && shownKeep) {
+  // Открытая форма или лента: обновляем полосу «нет сети» и даём экрану обновиться самому,
+  // целиком не перерисовываем — введённое и поиск не пропадают
+  if (key === shownRoute && shownKeep) {
     const banner = root.querySelector('#banner');
     if (banner) banner.innerHTML = offline;
+    currentView?.update?.();
     return;
   }
 
-  const raw = SCREENS[route]();
+  currentView?.destroy?.();
+  currentView = null;
+  const raw = SCREENS[route](param);
   const screen = typeof raw === 'string' ? { html: raw } : raw;
   const active = screen.navActive ?? route;
 
@@ -194,10 +206,10 @@ function render() {
         : `<a href="#${id}" class="tab${active === id ? ' active' : ''}">${icon(id)}<span>${label}</span></a>`).join('')}
     </nav>`}`;
 
-  shownRoute = route;
+  shownRoute = key;
   shownKeep = !!screen.keep;
   document.getElementById('logout')?.addEventListener('click', logout);
-  screen.bind?.(root, { state, render, refresh });
+  currentView = screen.bind?.(root, { state, render, refresh, dataChanged }) ?? null;
 }
 
 function onRouteChange() {
@@ -207,6 +219,16 @@ function onRouteChange() {
 }
 
 // ---------- запуск ----------
+
+// Данные изменились (новая операция, правка, удаление): отправить очередь, обновить ленту и остатки
+async function dataChanged() {
+  state.pendingCount = (await pendingOps()).length;
+  render();
+  if (navigator.onLine) await flushQueue();
+  state.pendingCount = (await pendingOps()).length;
+  window.dispatchEvent(new Event('budget:data'));
+  refresh();
+}
 
 let refreshing = false;
 let refreshAgain = false;
@@ -218,6 +240,11 @@ async function refresh() {
   if (!navigator.onLine || !state.signedIn) return;
   refreshing = true;
   try {
+    // Сначала отправляем очередь — тогда остатки и лента ниже уже с новыми операциями
+    const { sent } = await flushQueue();
+    state.pendingCount = (await pendingOps()).length;
+    if (sent) window.dispatchEvent(new Event('budget:data'));
+
     try {
       state.refs = await loadRefs();
       state.refsFrom = 'сеть';
@@ -271,6 +298,7 @@ async function startApp() {
     state.refsFrom = 'кэш';
   }
   state.balances = (await cachedBalances()) ?? null;
+  state.pendingCount = (await pendingOps()).length;
   render();
 
   if (!started) {

@@ -38,3 +38,8 @@ async function run(store, mode, action) {
 export const cacheGet = (key) => run('cache', 'readonly', (s) => s.get(key));
 export const cacheSet = (key, value) => run('cache', 'readwrite', (s) => s.put(value, key));
 export const cacheClear = () => run('cache', 'readwrite', (s) => s.clear());
+
+// Очередь неотправленных операций (раздел 9 ТЗ)
+export const queueAll = () => run('queue', 'readonly', (s) => s.getAll());
+export const queuePut = (item) => run('queue', 'readwrite', (s) => s.put(item));
+export const queueDelete = (id) => run('queue', 'readwrite', (s) => s.delete(id));
