@@ -491,6 +491,16 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .limit-note.warn { color: #B4541A; }
 .limit-note.over { color: var(--danger); }
 
+/* переключатель валюты на главной (тёмная карточка) и в «Все лимиты» (5.1) */
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.seg-dark { background: #2A2F37; }
+.seg-dark .seg-btn { color: #A9B0BB; }
+.seg-dark .seg-btn.active { background: #454C57; color: #fff; box-shadow: none; }
+.hero-top .seg-small .seg-btn { padding: 4px 9px; font-size: 14px; }
+.hero-native { color: #A9B0BB; font-size: 13px; margin-top: 6px; }
+.head-link { color: var(--accent); font-weight: 500; font-size: 15px; }
+.lim-cur { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 2px 12px; }
+
 /* ---------- 7.8 Все лимиты ---------- */
 .lim-card { display: block; width: 100%; text-align: left; border: 0; font: inherit; color: inherit; }
 .lim-empty .muted-label { margin-top: 6px; display: block; }

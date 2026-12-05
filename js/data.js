@@ -143,9 +143,9 @@ export async function archiveAccount(id) {
 
 // ---------- главная, лимиты, отчёты (этап 5; расчёты — функции в базе, 006_reports.sql) ----------
 
-// Главная в батах: в них задан бюджет (решение 05.12.2026)
-export async function loadHome(today) {
-  const data = check(await supabase.rpc('home', { p_currency: 'THB', p_today: today }), 'Главная');
+// Главная: currency = null — валюта бюджета текущего месяца (её выбирает база)
+export async function loadHome(today, currency = null) {
+  const data = check(await supabase.rpc('home', { p_currency: currency, p_today: today }), 'Главная');
   const result = { ...data, loadedAt: new Date().toISOString() };
   await cacheSet('home', result);
   return result;
@@ -153,21 +153,21 @@ export async function loadHome(today) {
 
 export const cachedHome = () => cacheGet('home');
 
-export async function loadLimits(month, today) {
+export async function loadLimits(month, today, currency) {
   const [categories, overview] = await Promise.all([
-    supabase.rpc('month_categories', { p_month: month, p_currency: 'THB', p_today: today }).then((r) => check(r, 'Лимиты')),
-    supabase.rpc('month_overview', { p_month: month, p_currency: 'THB', p_today: today }).then((r) => check(r, 'Бюджет')),
+    supabase.rpc('month_categories', { p_month: month, p_currency: currency, p_today: today }).then((r) => check(r, 'Лимиты')),
+    supabase.rpc('month_overview', { p_month: month, p_currency: currency, p_today: today }).then((r) => check(r, 'Бюджет')),
   ]);
-  const result = { categories, overview, loadedAt: new Date().toISOString() };
-  await cacheSet(`limits:${month.slice(0, 7)}`, result);
+  const result = { categories, overview, currency, loadedAt: new Date().toISOString() };
+  await cacheSet(`limits:${month.slice(0, 7)}:${currency}`, result);
   return result;
 }
 
-export const cachedLimits = (month) => cacheGet(`limits:${month.slice(0, 7)}`);
+export const cachedLimits = (month, currency) => cacheGet(`limits:${month.slice(0, 7)}:${currency}`);
 
-// p_category = null — бюджет месяца; amount = null — снять
-export async function setBudget(categoryId, amount, month) {
-  const { error } = await supabase.rpc('set_budget', { p_category: categoryId, p_amount: amount, p_month: month });
+// p_category = null — бюджет месяца; amount = null — снять; сумма — в валюте currency
+export async function setBudget(categoryId, amount, month, currency) {
+  const { error } = await supabase.rpc('set_budget', { p_category: categoryId, p_amount: amount, p_month: month, p_currency: currency });
   if (error) throw new Error(error.message);
 }
 
