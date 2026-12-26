@@ -650,3 +650,12 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .finance-list[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .finance-list[open] > summary .expand-label,
 .finance-list:not([open]) > summary .collapse-label { display: none; }
+
+#op-root .op-chips { align-items: center; flex-wrap: nowrap; }
+#op-root .op-chips label.chip { min-width: 0; padding-inline: clamp(7px, 3vw, 14px); }
+#op-root .comment-toggle {
+  flex: 0 0 42px; height: 42px; padding: 0; justify-content: center;
+}
+#op-root .comment-toggle.filled { background: var(--accent); border-color: var(--accent); }
+#op-root .comment-toggle.filled svg { color: #fff; }
+#op-root .comment-toggle[aria-expanded="true"] { border-color: var(--accent); }

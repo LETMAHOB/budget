@@ -125,6 +125,7 @@ function mountForm(box, ctx, op) {
   }
 
   const isEdit = !!op;
+  let commentOpen = false;
   let flatId = op?.apartment_id ?? '';
   const canLink = cat => f.kind === 'expense' || (cat && (
     /^сдача квартир(ы)?$/iu.test(cat.name.trim()) ||
@@ -192,7 +193,6 @@ function mountForm(box, ctx, op) {
       <div class="seg seg-wide op-kind">
         <button type="button" class="seg-btn${f.kind === 'expense' ? ' active' : ''}" data-kind="expense">Расход</button>
         <button type="button" class="seg-btn${f.kind === 'income' ? ' active' : ''}" data-kind="income">Доход</button>
-        <button type="button" class="seg-btn" data-kind="transfer">Перевод</button>
       </div>
 
       <div class="op-amount">
@@ -213,13 +213,15 @@ function mountForm(box, ctx, op) {
         <label class="chip">${svgIcon('calendar', 18)}<span>${esc(dateLabel(f.date))}</span>
           <input type="date" name="date" value="${f.date}" max="${todayIso()}" aria-label="Дата">
         </label>
+        <button type="button" class="chip comment-toggle" aria-controls="op-comment"
+          aria-expanded="${commentOpen}" aria-label="Комментарий">${svgIcon('pencil', 20)}</button>
       </div>
       ${canLink(cat) && (flats.length || flatId) ? `<select class="field-select flat-select" name="apartment" aria-label="Квартира">
         <option value="">${f.kind === 'expense' ? '＋ Квартира (необязательно)' : 'Выбрать квартиру'}</option>
         ${flatId && !flats.some(a => a.id === flatId) ? `<option selected value="${esc(flatId)}">Привязанная квартира</option>` : ''}
         ${flats.map(a => `<option value="${esc(a.id)}" ${a.id === flatId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
       </select>` : ''}
-      <input class="op-comment" name="comment" maxlength="200" placeholder="Комментарий" autocomplete="off" value="${esc(f.comment)}">
+      <input class="op-comment" id="op-comment" ${commentOpen ? '' : 'hidden'} name="comment" aria-label="Комментарий" enterkeyhint="done" maxlength="200" placeholder="Комментарий" autocomplete="off" value="${esc(f.comment)}">
 
       <div class="cat-grid">
         ${gridCategories().map(tile).join('')}
@@ -317,11 +319,6 @@ function mountForm(box, ctx, op) {
   function bindForm() {
     box.querySelector('[name=apartment]')?.addEventListener('change', e => { flatId = e.target.value; });
     box.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
-      if (b.dataset.kind === 'transfer') {
-        if (isEdit) { error('Расход или доход нельзя превратить в перевод — удалите операцию и внесите перевод.'); return; }
-        location.hash = '#transfer';
-        return;
-      }
       if (b.dataset.kind !== f.kind) { flatId = ''; f.kind = b.dataset.kind; f.categoryId = null; draw(); }
     }));
     box.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => {
@@ -349,7 +346,29 @@ function mountForm(box, ctx, op) {
       if (e.target.value) f.date = e.target.value;
       draw();
     });
-    box.querySelector('[name=comment]').addEventListener('input', (e) => { f.comment = e.target.value; });
+    const comment = box.querySelector('#op-comment');
+    const pencil = box.querySelector('.comment-toggle');
+    function markComment() {
+      const filled = !!f.comment.trim();
+      pencil.classList.toggle('filled', filled);
+      pencil.setAttribute('aria-label', filled ? 'Изменить комментарий' : 'Добавить комментарий');
+    }
+    function toggleComment() {
+      commentOpen = !commentOpen;
+      comment.hidden = !commentOpen;
+      pencil.setAttribute('aria-expanded', String(commentOpen));
+      if (commentOpen) comment.focus();
+      else pencil.focus({ preventScroll: true });
+    }
+    markComment();
+    pencil.addEventListener('click', toggleComment);
+    comment.addEventListener('input', () => { f.comment = comment.value; markComment(); });
+    comment.addEventListener('keydown', e => {
+      if (!e.isComposing && (e.key === 'Enter' || e.key === 'Escape')) {
+        e.preventDefault();
+        toggleComment();
+      }
+    });
     box.querySelector('[name=amountAcc]')?.addEventListener('input', (e) => { f.amountAccStr = e.target.value; });
     box.querySelector('[data-accopen]')?.addEventListener('click', () => {
       accOpen = true;
