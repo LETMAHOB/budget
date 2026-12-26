@@ -32,6 +32,7 @@ function renderList(rows, currency, state, readonly) {
   const month = bangkok().slice(0, 7);
   const { total, left } = monthPlan(rows, month, currency, state.refs?.latestRates);
   const card = p => {
+    const apartment = state.refs?.apartments?.find(a => a.id === p.apartment_id);
     const active = live(p);
     const archived = p.status === 'archived';
     const next = active ? `Следующее списание · ${date(p.next_due)}` :
@@ -48,6 +49,7 @@ function renderList(rows, currency, state, readonly) {
         </div>
       </details>
       <div class="rp-note muted">${p.frequency === 'monthly' ? 'Ежемесячно' : 'Ежегодно'} · ${esc(p.account_name)} · ${esc(p.category_name)}</div>
+      ${p.apartment_id ? `<div class="rp-note muted">Квартира · ${esc(apartment?.name ?? 'Название недоступно')}</div>` : ''}
       <div class="rp-note">${next}</div>
       <div class="rp-note ${!p.result ? 'muted' : p.result === 'paid' ? 'rp-ok' : 'rp-fail'}">
         ${p.result ? date(p.last_run) + ' · ' + labels[p.result] : 'Ожидает первого списания'}
@@ -68,6 +70,8 @@ function renderList(rows, currency, state, readonly) {
 }
 
 function editor(p, refs) {
+  const apartments = refs.apartments ?? [];
+  const missing = p.apartment_id && !apartments.some(a => a.id === p.apartment_id);
   const accounts = refs.accounts.filter(a => !a.archived_at);
   const cats = refs.categories.filter(c => c.kind === 'expense' && !c.archived_at);
   return `<form class="card">
@@ -79,6 +83,11 @@ function editor(p, refs) {
     <label>Сумма <span id="rp-unit"></span><input name="amount" class="field-select" inputmode="decimal" required value="${esc(p.amount)}"></label>
     <label>Категория<select class="field-select" name="category_id" required>
       <option value="">Выбери категорию</option>${cats.map(c => option(c.id,c.name,p.category_id)).join('')}
+    </select></label>
+    <label>Квартира<select class="field-select" name="apartment_id">
+      <option value="">Без привязки</option>
+      ${missing ? option(p.apartment_id, 'Сохранить текущую привязку', p.apartment_id) : ''}
+      ${apartments.map(a => option(a.id, a.name, p.apartment_id)).join('')}
     </select></label>
     <label>Периодичность<select class="field-select" name="frequency">
       ${option('monthly','Ежемесячно',p.frequency)}${option('yearly','Ежегодно',p.frequency)}
@@ -103,6 +112,7 @@ export function paymentFields(data, original) {
     throw Error('Новую дату можно выбрать с завтрашнего дня');
   if (data.last_date && data.last_date < data.first_date)
     throw Error('Дата окончания раньше первого списания');
+  data.apartment_id ||= null;
   data.last_date ||= null;
   return data;
 }
