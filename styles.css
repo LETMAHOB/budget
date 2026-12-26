@@ -636,3 +636,17 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 #recurring .rp-card { padding-block: 10px; }
 #recurring .rp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #recurring .rp-actions button { flex: 1 1 115px; font-size: 15px; padding: 12px 6px; }
+
+/* Списки под сводками платежей и вкладов */
+.finance-list > summary {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  list-style: none; min-height: 46px; color: var(--accent); font-size: 15px;
+}
+.finance-list > summary::-webkit-details-marker { display: none; }
+.finance-list > summary::after {
+  content: ""; width: 7px; height: 7px; border: solid currentColor;
+  border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.finance-list[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.finance-list[open] > summary .expand-label,
+.finance-list:not([open]) > summary .collapse-label { display: none; }

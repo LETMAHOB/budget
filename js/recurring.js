@@ -28,7 +28,7 @@ export function monthPlan(rows, month, currency, rates) {
   return { total: (past + pending) / 100, left: pending / 100 };
 }
 
-function renderList(rows, currency, state, readonly) {
+function renderList(rows, currency, state, readonly, expanded = false) {
   const month = bangkok().slice(0, 7);
   const { total, left } = monthPlan(rows, month, currency, state.refs?.latestRates);
   const card = p => {
@@ -63,9 +63,13 @@ function renderList(rows, currency, state, readonly) {
       `<button class="seg-btn ${currency === c ? 'active' : ''}" data-cur="${c}">${c}</button>`).join('')}</div>
     <div class="dep-row"><span>План на месяц</span><b>${money(total,currency)}</b></div>
     <div class="dep-row"><span>Осталось по графику</span><b>${money(left,currency)}</b></div>
-    <p class="muted rp-note">${Number.isFinite(total) ? 'По последним курсам. Пропущенные платежи не повторяются.' : 'Для пересчёта не хватает курса валюты.'}</p>
+    ${Number.isFinite(total) ? '' : '<p class="muted rp-note">Для пересчёта не хватает курса валюты.</p>'}
     <button class="btn-primary" data-action="new" ${disabled(readonly || !state.refs)}>＋ Добавить платёж</button>
-  </section>${active.map(card).join('')}
+  </section>
+    ${active.length ? `<details class="finance-list" ${expanded ? 'open' : ''}>
+      <summary><span><span class="expand-label">Показать</span><span class="collapse-label">Скрыть</span> платежи (${active.length})</span></summary>
+      ${active.map(card).join('')}
+    </details>` : ''}
   ${other.length ? `<details><summary>Неактивные · ${other.length}</summary>${other.map(card).join('')}</details>` : ''}`;
 }
 
@@ -125,9 +129,14 @@ export function bindRecurring(box, state) {
   box.innerHTML = '<div role="status">Загружаю платежи…</div><div class="rp-body"></div>';
   const note = box.querySelector('[role=status]');
   const body = box.querySelector('.rp-body');
+  let expanded = false;
+  function rememberList() {
+    expanded = body.querySelector('.finance-list')?.open ?? expanded;
+  }
   function draw() {
     if (dead || editing || !rows) return;
-    body.innerHTML = renderList(rows, currency, state, readonly);
+    rememberList();
+    body.innerHTML = renderList(rows, currency, state, readonly, expanded);
     if (readonly || !state.refs) body.querySelectorAll('[data-action]').forEach(b => b.disabled = true);
   }
   async function refresh() {
@@ -164,6 +173,7 @@ export function bindRecurring(box, state) {
     } finally { busy = false; }
     editing = false;
     rows = null;
+    rememberList();
     body.innerHTML = '';
     note.textContent = 'Обновляю платежи…';
     await refresh();
@@ -181,6 +191,7 @@ export function bindRecurring(box, state) {
       return save(p.id, { status: action });
     }
     if (!['new','edit'].includes(action)) return;
+    rememberList();
     editing = true;
     const id = p.id || crypto.randomUUID();
     body.innerHTML = editor(p, state.refs);

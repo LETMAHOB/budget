@@ -42,7 +42,7 @@ function details(d) {
     row('Ожидаемый доход', rub(d.interest)) + row('К возврату', rub(d.cents + d.interest));
 }
 
-function list(rows) {
+function list(rows, expanded = false) {
   const today = todayIso();
   const all = rows.map(calculate).sort((a,b) => a.end.localeCompare(b.end));
   const active = all.filter(d => !d.archived && d.opened_on <= today && today < d.end);
@@ -59,7 +59,10 @@ function list(rows) {
     ${active.length ? row('Сумма вкладов',sum('cents')) + row('Ожидаемый доход',sum('interest')) +
       row('Ближайшее закрытие',date(active[0].end)) : '<p class="muted">Активных вкладов пока нет</p>'}
     <button class="btn-primary" data-new>＋ Добавить вклад</button></section>
-    ${active.map(card).join('')}
+    ${active.length ? `<details class="finance-list" ${expanded ? 'open' : ''}>
+      <summary><span><span class="expand-label">Показать</span><span class="collapse-label">Скрыть</span> вклады (${active.length})</span></summary>
+      ${active.map(card).join('')}
+    </details>` : ''}
     ${group('Будущие', all.filter(d => !d.archived && d.opened_on > today))}
     ${group('Срок истёк', all.filter(d => !d.archived && today >= d.end).reverse())}
     ${group('Архив', all.filter(d => d.archived))}
@@ -108,7 +111,15 @@ export function screenDeposits(state) {
       const status = root.querySelector('#dep-status');
       const key = 'deposits:' + state.userId;
       let rows, busy = false, editing = false, dead = false, loading = false;
-      const show = () => { editing = false; box.innerHTML = list(rows); };
+      let expanded = false;
+      function rememberList() {
+        expanded = box.querySelector('.finance-list')?.open ?? expanded;
+      }
+      const show = () => {
+        rememberList();
+        editing = false;
+        box.innerHTML = list(rows, expanded);
+      };
       async function cache() {
         try { await cacheSet(key, rows); }
         catch { status.textContent = 'Данные получены, но не удалось обновить копию на телефоне.'; }
@@ -165,6 +176,7 @@ export function screenDeposits(state) {
         const d = rows.find(x => x.id === (b.dataset.edit || b.dataset.toggle));
         if (b.dataset.toggle) { save(d.id, { archived: !d.archived }); return; }
         if (!d && !b.hasAttribute('data-new')) return;
+        rememberList();
         editing = true;
         const id = d?.id ?? crypto.randomUUID();
         box.innerHTML = form(d ?? { opened_on: todayIso() });
