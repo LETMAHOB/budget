@@ -611,3 +611,13 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .flat-result > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .flat-result .inc { color: var(--income); }
 .flat-result small, #flat-report > small { display: block; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+
+.accounts-tabs { margin-bottom: 16px; }
+.accounts-tabs a { flex: 1 0 auto; text-align: center; text-decoration: none; padding-inline: 3px; font-size: 14px; }
+.dep-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; margin: 10px 0; overflow-wrap: anywhere; }
+.dep-row b { max-width: 100%; }
+.dep-row span { color: var(--muted); }
+#deposits label { display: block; margin-bottom: 14px; }
+#deposits input { box-sizing: border-box; min-width: 0; }
+#deposits .btn-secondary { margin-top: 8px; }
+#deposits summary { cursor: pointer; font-weight: 600; }

@@ -5,7 +5,7 @@
 // Библиотека supabase-js с CDN — «сначала кэш»: версия закреплена и не меняется.
 // Запросы к базе Supabase и к источнику курсов не кэшируются никогда.
 
-const CACHE = 'budget-6.3';   // меняем вместе с APP_VERSION в js/config.js
+const CACHE = 'budget-6.4';   // меняем вместе с APP_VERSION в js/config.js
 
 const APP_FILES = [
   './',
@@ -20,6 +20,7 @@ const APP_FILES = [
   './js/rates.js',
   './js/fmt.js',
   './js/accounts.js',
+  './js/deposits.js',
   './js/icons.js',
   './js/queue.js',
   './js/operation.js',

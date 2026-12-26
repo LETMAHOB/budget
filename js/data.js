@@ -220,3 +220,14 @@ export async function saveApartment(id, name) {
   if (result.error?.code === '23505') throw new Error('Такое название уже есть.');
   return check(result, 'Квартира');
 }
+
+// Вклады загружаются отдельно от основных справочников.
+export async function loadDeposits() {
+  return check(await supabase.from('deposits').select('id,bank,amount,rate,opened_on,term,unit,archived'), 'Вклады');
+}
+
+export async function saveDeposit(id, fields, create = false) {
+  const table = supabase.from('deposits');
+  const query = create ? table.insert({id, ...fields}) : table.update(fields).eq('id', id);
+  return check(await query.select('id,bank,amount,rate,opened_on,term,unit,archived').single(), 'Вклад');
+}

@@ -38,7 +38,7 @@ export function subtitle(a) {
 export function screenAccounts(state) {
   const b = state.balances;
   const cur = getTotalCur();
-  const header = `<header class="screen-head"><h1>Счета</h1></header>`;
+  const header = accountsHeader(false);
 
   if (!b) {
     return { html: `${header}<section class="card"><p class="muted">${navigator.onLine ? 'Загружаю остатки…' : 'Нет сохранённых остатков — откройте приложение с интернетом.'}</p></section>` };
@@ -385,4 +385,12 @@ export function screenAccount(state, id) {
       };
     },
   };
+}
+
+export function accountsHeader(deposits) {
+  return `<header class="screen-head"><h1>Счета</h1></header>
+    <div class="seg accounts-tabs">
+      <a class="seg-btn ${deposits ? '' : 'active'}" href="#accounts">Мои счета</a>
+      <a class="seg-btn ${deposits ? 'active' : ''}" href="#deposits">Платежи и вклады</a>
+    </div>`;
 }

@@ -6,6 +6,7 @@ import { loadRefs, cachedRefs, loadBalances, cachedBalances } from './data.js';
 import { syncRates } from './rates.js';
 import { cacheClear } from './db.js';
 import { esc } from './fmt.js';
+import { screenDeposits } from './deposits.js';
 import { screenAccounts, screenNewAccount, screenAccount } from './accounts.js';
 import { screenTransfer } from './transfer.js';
 import { screenHome } from './home.js';
@@ -113,6 +114,7 @@ const SCREENS = {
   edit:          (id) => screenOperation(state, { id }),
   reports:       () => screenReports(state),
   accounts:      () => screenAccounts(state),
+  deposits:      () => screenDeposits(state),
   'account-new': () => screenNewAccount(),
   account:         (id) => screenAccount(state, id),
   transfer:        (id) => screenTransfer(state, { id: id || null }),
@@ -253,6 +255,7 @@ let started = false;
 
 async function startApp() {
   const { data } = await supabase.auth.getSession();
+  state.userId = data.session?.user?.id;
   state.email = data.session?.user?.email ?? null;
   state.signedIn = true;
 
