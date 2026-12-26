@@ -86,13 +86,13 @@ export async function createAccount({ name, currency, kind, opening, date }) {
 // Ключ кэша — месяц и валюта без фильтров: такие ленты сохраняются для показа без сети
 const feedKey = (month, currency) => `feed2:${month.slice(0, 7)}:${currency}`;
 
-export async function loadFeed({ month, account = null, category = null, search = '', currency = 'RUB' }) {
+export async function loadFeed({ month, account = null, category = null, search = '', currency = 'RUB', cache = true }) {
   // Пустой фильтр — null, а не '': пустую строку база не может прочитать как id (uuid)
   const data = check(await supabase.rpc('feed', {
     p_month: month, p_account: account || null, p_category: category || null, p_search: search || null, p_currency: currency,
   }), 'Лента');
   const result = { ...data, loadedAt: new Date().toISOString() };
-  if (!account && !category && !search) await cacheSet(feedKey(month, currency), result);
+  if (cache && !account && !category && !search) await cacheSet(feedKey(month, currency), result);
   return result;
 }
 

@@ -593,3 +593,14 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .expense-stats strong { font-size: 18px; color: var(--text); margin-top: 4px; }
 #expense-total, .expense-line b { overflow-wrap: anywhere; }
 #expense-detail .head-link { background: none; border: 0; padding: 6px; }
+
+.income-summary, .income-breakdown { overflow-wrap: anywhere; }
+.income-summary .inc { color: var(--income); }
+.income-summary > div:not(.rep-total) { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; border-top:1px solid var(--line); margin-top:12px; padding-top:12px; font-size:14px; }
+.income-ring { margin:12px auto 18px; width:142px; height:142px; border-radius:50%; display:grid; place-items:center; }
+.income-ring b { display:grid; place-items:center; width:102px; height:102px; border-radius:50%; background:var(--card); }
+.income-scroll { display:flex; overflow-x:auto; gap:8px; align-items:end; padding:16px 0 8px; font-size:12px; }
+.income-scroll div { flex:1 0 50px; text-align:center; }
+.income-scroll i { display:block; margin:5px auto; background:#86C5B3; border-radius:5px 5px 0 0; width:85%; }
+.income-scroll div:last-child i { background:var(--income); }
+.income-scroll span { color:var(--muted); }

@@ -106,6 +106,7 @@ export function screenReports(state) {
       <div class="seg seg-wide report-tabs">
         <button type="button" class="seg-btn active" data-report="overview" aria-pressed="true">Обзор</button>
         <button type="button" class="seg-btn" data-report="expenses" aria-pressed="false">Расходы</button>
+        <button type="button" class="seg-btn" data-report="income" aria-pressed="false">Доходы</button>
       </div>
       <div class="rep-controls">
         <div class="month-switch">
@@ -202,6 +203,117 @@ export function screenReports(state) {
 
       let tab = 'overview';
       let categoryId;
+      let incomeCategory = '';
+
+      async function incomes(my) {
+        const body = root.querySelector('#rep-body');
+        const { month, currency } = view;
+        const today = todayIso();
+        const current = today.slice(0, 7) === month.slice(0, 7);
+        const prevEnd = current ? sameDayPrevMonth(month, Number(today.slice(-2))) : null;
+        const months = Array.from({ length: 12 }, (_, i) => shiftMonth(month, i - 11));
+        body.innerHTML = '<p class="muted" role="status">Загружаю доходы…</p>';
+
+        // Существующая лента уже содержит пересчёт по историческому курсу.
+        // Не перезаписываем её кеш при просмотре отчёта.
+        async function read(date) {
+          let feed;
+          let saved = false;
+          if (navigator.onLine) {
+            try {
+              feed = await loadFeed({ month: date, currency, cache: false });
+            } catch (e) {
+              if (!isNetworkError(e)) return { rows: null };
+            }
+          }
+          if (!feed) {
+            feed = await cachedFeed(date, currency).catch(() => null);
+            saved = !!feed;
+          }
+          const rows = feed?.ops.filter(o => o.kind === 'income' && o.op_date <= today) ?? null;
+          return { rows, saved };
+        }
+
+        const series = [];
+        for (let i = 0; i < months.length; i += 4) {
+          series.push(...await Promise.all(months.slice(i, i + 4).map(read)));
+          if (my !== seq) return;
+        }
+
+        // Складываем целые сотые. Если курса или месяца нет, не выдаём частичную сумму.
+        function sum(rows) {
+          if (!rows || rows.some(o => o.amount_cur == null)) return null;
+          return rows.reduce((s, o) => s + Math.round(Number(o.amount_cur) * 100), 0);
+        }
+        const fmt = cents => money(cents == null ? null : cents / 100, currency);
+        const totals = series.map(m => sum(m.rows));
+        const combined = values => values.includes(null) ? null : values.reduce((a, b) => a + b, 0);
+        const total = totals[11];
+        const ytd = combined(totals.slice(12 - Number(month.slice(5, 7))));
+        const six = combined(current ? totals.slice(5, 11) : totals.slice(6));
+        const prev = sum(series[10].rows?.filter(o => !prevEnd || o.op_date <= prevEnd));
+        const delta = total != null && prev > 0 ? (total / prev - 1) * 100 : null;
+        const categories = new Map();
+        for (const m of series) {
+          for (const o of m.rows ?? []) categories.set(o.category_id, o.category_name || 'Без категории');
+        }
+        const groups = [...categories].map(([id, name]) => ({
+          id, name, value: sum(series[11].rows?.filter(o => o.category_id === id))
+        })).filter(g => g.value > 0).sort((a, b) => b.value - a.value);
+        const colors = ['#0B7A60','#2B50D6','#E8873A','#5B9BD5','#8553C3','#87B4A5'];
+        let offset = 0;
+        const slices = groups.map((g, i) => {
+          g.color = colors[i] ?? `hsl(${i * 137 % 360},55%,46%)`;
+          g.share = 100 * g.value / total;
+          const start = offset;
+          offset += g.share;
+          return `${g.color} ${start}% ${offset}%`;
+        });
+        if (!categories.has(incomeCategory)) incomeCategory = '';
+        body.innerHTML = `
+          ${series.some(m => m.saved) ? '<p class="muted">Использованы сохранённые данные ленты</p>' : ''}
+          ${totals.includes(null) ? '<p class="muted">Прочерк в суммах означает, что нет данных или курса. Обновите отчёт с интернетом.</p>' : ''}
+          <section class="card income-summary">
+            <h2>Доходы за месяц</h2>
+            <div class="rep-total inc">${fmt(total)}</div>
+            <small class="muted">${delta == null ? 'Нет базы для сравнения' : `${delta > 0 ? '+' : ''}${delta.toFixed(1).replace('.', ',')}% ${current ? 'к ' + dayMonth(prevEnd) : 'к прошлому месяцу'}`}</small>
+            <div>С начала года <b>${fmt(ytd)}</b></div>
+            <div>В среднем за 6 полных месяцев <b>${fmt(six == null ? null : six / 6)}</b></div>
+          </section>
+          <section class="card income-breakdown">
+            <h2>Структура доходов</h2>
+            ${total > 0 ? `<div class="income-ring" aria-hidden="true" style="background:conic-gradient(${slices.join(',')})"><b>${esc(curSym(currency) + compact(total / 100))}</b></div>
+              <div class="types-legend">${groups.map(g => `<div><i style="background:${g.color}"></i><span>${esc(g.name)}<small>${fmt(g.value)}</small></span><b>${g.share.toFixed(1).replace('.', ',')}%</b></div>`).join('')}</div>`
+              : `<p class="muted">${total === 0 ? 'В этом месяце доходов нет.' : 'Нет полных данных.'}</p>`}
+          </section>
+          <section class="card">
+            <h2>Доходы за 12 месяцев, ${curSym(currency)}</h2>
+            <select class="field-select" aria-label="Категория доходов">
+              <option value="">Все категории</option>
+              ${[...categories].map(([id,name]) => `<option value="${esc(id)}" ${id === incomeCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}
+            </select>
+            <div class="income-scroll"></div>
+          </section>`;
+        const chart = body.querySelector('.income-scroll');
+        function bars() {
+          const values = series.map(m => sum(m.rows?.filter(o => !incomeCategory || o.category_id === incomeCategory)));
+          const max = Math.max(1, ...values);
+          chart.innerHTML = values.map((v, i) => `
+            <div title="${esc(monthYear(months[i]))} · ${fmt(v)}">
+              <b>${v == null ? '—' : esc(compact(v / 100))}</b>
+              <i style="height:${v ? Math.max(3, 110 * v / max) : 0}px"></i>
+              <span>${esc(monthName(months[i]).slice(0, 3))}</span>
+            </div>`).join('');
+          chart.scrollLeft = chart.scrollWidth;
+        }
+        body.querySelector('select').onchange = e => {
+          incomeCategory = e.target.value;
+          bars();
+        };
+        bars();
+      }
+
+
 
       async function expenses(my) {
         const body = root.querySelector('#rep-body');
@@ -293,6 +405,7 @@ export function screenReports(state) {
       async function load() {
         const my = ++seq;
         if (tab === 'expenses') return expenses(my);
+        if (tab === 'income') return incomes(my);
         error = null;
         let result = null;
         let cached = false;
