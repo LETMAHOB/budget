@@ -4,7 +4,7 @@
 
 import { esc } from './fmt.js';
 import { svgIcon, iconTile, categoryColors, CATEGORY_ICONS } from './icons.js';
-import { saveCategory, setCategoryArchived, restoreAccount, moveAccount, exportCsv, loadBalances } from './data.js';
+import { saveApartment, saveCategory, setCategoryArchived, restoreAccount, moveAccount, exportCsv, loadBalances } from './data.js';
 import { accountIcon, subtitle } from './accounts.js';
 import { todayIso } from './rates.js';
 import { APP_VERSION } from './config.js';
@@ -40,6 +40,7 @@ export function screenSettings(state) {
       <section class="card card-list">
         <a class="set-row" href="#cats"><span>Категории</span><span class="muted-label">${nExp} расходов · ${nInc} доходов</span>${chevron}</a>
         <a class="set-row" href="#settings-accounts"><span>Счета: порядок и архив</span><span class="muted-label">${accs.length - nArch}${nArch ? ` · в архиве ${nArch}` : ''}</span>${chevron}</a>
+        <a class="set-row" href="#apartments"><span>Квартиры</span><span class="muted-label">${state.refs?.apartments?.length ?? 0}</span>${chevron}</a>
       </section>
 
       <div class="group-head"><span>Экспорт</span></div>
@@ -328,4 +329,69 @@ function plural(n, one, few, many) {
   if (m10 === 1 && m100 !== 11) return one;
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
   return many;
+}
+
+export function screenApartments(state) {
+  return {
+    keep: true, hideNav: true,
+    html: `<div class="topbar topbar-left"><a href="#settings" class="topbar-link">‹ Настройки</a><span class="topbar-title">Квартиры</span></div>
+      <section class="card" id="flat-list"></section>
+      <form id="flat-form">
+        <label class="card" style="display:block">Название квартиры
+          <input class="field-input" name="flat" required maxlength="40" placeholder="Например, Ленина">
+        </label>
+        <p class="bad" role="alert"></p>
+        <button class="btn-primary">Добавить квартиру</button>
+        <button type="reset" class="btn-secondary" hidden>Отмена</button>
+      </form>`,
+    bind(root, ctx) {
+      const form = root.querySelector('#flat-form');
+      const list = root.querySelector('#flat-list');
+      const input = form.elements.flat;
+      const save = form.querySelector('.btn-primary');
+      const cancel = form.querySelector('[type=reset]');
+      const error = form.querySelector('p');
+      let id = null;
+      function draw() {
+        const flats = state.refs?.apartments ?? [];
+        list.innerHTML = flats.map(a => `<div class="set-row"><span>${esc(a.name)}</span>
+          <button class="topbar-link" data-flat="${a.id}">Изменить</button></div>`).join('') ||
+          '<span class="muted">Добавь квартиру, чтобы видеть её доходы и расходы.</span>';
+        list.querySelectorAll('button').forEach(b => b.onclick = () => {
+          if (save.disabled) return;
+          id = b.dataset.flat;
+          input.value = flats.find(a => a.id === id).name;
+          save.textContent = 'Сохранить название';
+          cancel.hidden = false;
+          input.focus();
+        });
+      }
+      form.onreset = () => {
+        id = null;
+        cancel.hidden = true;
+        save.textContent = 'Добавить квартиру';
+        error.textContent = '';
+      };
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (save.disabled) return;
+        const name = input.value.trim();
+        if (!navigator.onLine || !name) {
+          error.textContent = name ? offlineMsg : 'Введите название.';
+          return;
+        }
+        save.disabled = input.disabled = cancel.disabled = true;
+        try {
+          const row = await saveApartment(id, name);
+          if (state.refs) state.refs.apartments = [...(state.refs.apartments ?? []).filter(a => a.id !== row.id), row];
+          form.reset();
+          draw();
+          ctx.refresh();
+        } catch (err) { error.textContent = err.message; }
+        finally { save.disabled = input.disabled = cancel.disabled = false; }
+      };
+      draw();
+      return { update: draw };
+    },
+  };
 }

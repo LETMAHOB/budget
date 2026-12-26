@@ -98,6 +98,37 @@ function monthlyBars(incomes, expense = false) {
     </svg>`;
 }
 
+// Операции уже пересчитаны лентой. При нулевом доходе маржа не определена.
+function apartmentTotals(rows, id) {
+  let income = 0, expense = 0;
+  for (const op of rows) {
+    if (!op.apartment_id || (id && op.apartment_id !== id)) continue;
+    if (op.amount_cur == null) return null;
+    const cents = Math.round(Number(op.amount_cur) * 100);
+    if (op.kind === 'income') income += cents;
+    if (op.kind === 'expense') expense += cents;
+  }
+  const profit = income - expense;
+  return { income, expense, profit, margin: income ? profit * 100 / income : null };
+}
+
+function apartmentReport(series, flats, year, fmt) {
+  const selected = year ? series : series.slice(-1);
+  if (selected.some(m => !m.flats)) return '<p class="muted">Нет полных данных по квартирам. Откройте отчёт с интернетом.</p>';
+  const rows = selected.flatMap(m => m.flats);
+  function line(id, name) {
+    const t = apartmentTotals(rows, id);
+    if (!t) return `<p>${esc(name)} · нет курса</p>`;
+    const margin = t.margin == null ? '—' : t.margin.toFixed(1).replace('.', ',') + '%';
+    return `<div class="flat-result">
+      <div><b>${esc(name)}</b><b class="${t.profit < 0 ? 'bad' : 'inc'}">${fmt(t.profit)}</b></div>
+      <small>Доход ${fmt(t.income)} · Расход ${fmt(t.expense)} · Маржа ${margin}</small>
+    </div>`;
+  }
+  return line(null, 'Чистый доход') + flats.map(a => line(a.id, a.name)).join('') +
+    '<small class="muted">Учитываются только операции с выбранной квартирой.</small>';
+}
+
 export function screenReports(state) {
   return {
     keep: true,
@@ -203,6 +234,7 @@ export function screenReports(state) {
 
       let tab = 'overview';
       let categoryId;
+      let flatYear = false;
       let incomeCategory = '';
 
       async function incomes(my) {
@@ -231,7 +263,11 @@ export function screenReports(state) {
             saved = !!feed;
           }
           const rows = feed?.ops.filter(o => o.kind === 'income' && o.op_date <= today) ?? null;
-          return { rows, saved };
+          // Старый кеш 6.2 не содержит apartment_id. Не показываем ложные нули.
+          const flats = feed && feed.ops.every(o => 'apartment_id' in o)
+            ? feed.ops.filter(o => o.apartment_id && ['income', 'expense'].includes(o.kind) && o.op_date <= today)
+            : null;
+          return { rows, saved, flats };
         }
 
         const series = [];
@@ -293,7 +329,29 @@ export function screenReports(state) {
               ${[...categories].map(([id,name]) => `<option value="${esc(id)}" ${id === incomeCategory ? 'selected' : ''}>${esc(name)}</option>`).join('')}
             </select>
             <div class="income-scroll"></div>
+          </section>
+          <section class="card">
+            <div class="card-title-row"><h2>Квартиры</h2><a class="head-link" href="#apartments">Настроить</a></div>
+            <div id="flat-report"></div>
           </section>`;
+        const panel = body.querySelector('#flat-report');
+        function drawFlats() {
+          const flats = ctx.state.refs?.apartments ?? [];
+          if (!flats.length) {
+            panel.innerHTML = '<a class="head-link" href="#apartments">＋ Добавить квартиру</a>';
+            return;
+          }
+          const ytd = series.slice(12 - Number(month.slice(5, 7)));
+          panel.innerHTML = `<div class="seg">
+            <button type="button" class="seg-btn ${flatYear ? '' : 'active'}" data-period="month">Месяц</button>
+            <button type="button" class="seg-btn ${flatYear ? 'active' : ''}" data-period="year">С начала года</button>
+          </div>${apartmentReport(ytd, flats, flatYear, fmt)}`;
+          panel.querySelectorAll('[data-period]').forEach(b => b.onclick = () => {
+            flatYear = b.dataset.period === 'year';
+            drawFlats();
+          });
+        }
+        drawFlats();
         const chart = body.querySelector('.income-scroll');
         function bars() {
           const values = series.map(m => sum(m.rows?.filter(o => !incomeCategory || o.category_id === incomeCategory)));

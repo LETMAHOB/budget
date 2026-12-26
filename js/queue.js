@@ -8,7 +8,7 @@ import { queueAll, queuePut, queueDelete } from './db.js';
 
 // Поля таблицы operations, которые отправляем (служебные поля очереди начинаются с _)
 const FIELDS = ['id', 'op_date', 'kind', 'account_id', 'amount', 'currency', 'amount_acc', 'category_id',
-  'to_account_id', 'to_amount', 'parent_id', 'comment'];
+  'to_account_id', 'to_amount', 'parent_id', 'comment', 'apartment_id'];
 
 const toRow = (item) => Object.fromEntries(FIELDS.map((f) => [f, item[f] ?? null]));
 

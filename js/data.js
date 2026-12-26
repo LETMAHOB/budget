@@ -16,9 +16,10 @@ async function fetchCategories() {
 }
 
 export async function loadRefs() {
-  const [accounts, budgets] = await Promise.all([
+  const [accounts, budgets, apartments] = await Promise.all([
     supabase.from('accounts').select('*').order('sort').order('name').then((r) => check(r, 'Счета')),
     supabase.from('budgets').select('*').order('valid_from').then((r) => check(r, 'Лимиты')),
+    supabase.from('apartments').select('id,name').order('name').then(r => check(r, 'Квартиры')),
   ]);
 
   let categories = await fetchCategories();
@@ -42,7 +43,7 @@ export async function loadRefs() {
   for (const r of rates) if (!(r.currency in latestRates)) latestRates[r.currency] = { rate: Number(r.rub_per_unit), date: r.rate_date };
 
   const refs = {
-    accounts, categories, budgets, usage, latestRates,
+    accounts, categories, budgets, usage, latestRates, apartments,
     months: months.map((m) => m.month),
     loadedAt: new Date().toISOString(),
   };
@@ -210,4 +211,12 @@ export async function moveAccount(id, dir) {
 // Все операции одним CSV-текстом — собирает база (export_csv)
 export async function exportCsv() {
   return check(await supabase.rpc('export_csv'), 'Экспорт');
+}
+
+export async function saveApartment(id, name) {
+  const table = supabase.from('apartments');
+  const query = id ? table.update({ name }).eq('id', id) : table.insert({ name });
+  const result = await query.select('id,name').single();
+  if (result.error?.code === '23505') throw new Error('Такое название уже есть.');
+  return check(result, 'Квартира');
 }

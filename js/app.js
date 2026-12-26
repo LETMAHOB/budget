@@ -13,7 +13,7 @@ import { screenLimits } from './limits.js';
 import { screenReports } from './reports.js';
 import { screenFeed } from './feed.js';
 import { screenOperation } from './operation.js';
-import { screenSettings, screenCategories, screenCategory, screenSettingsAccounts } from './settings.js';
+import { screenApartments, screenSettings, screenCategories, screenCategory, screenSettingsAccounts } from './settings.js';
 import { flushQueue, pendingOps } from './queue.js';
 
 const root = document.getElementById('root');
@@ -118,6 +118,7 @@ const SCREENS = {
   transfer:        (id) => screenTransfer(state, { id: id || null }),
   'transfer-from': (accId) => screenTransfer(state, { fromId: accId }),
   settings:          () => screenSettings(state),
+  apartments:        () => screenApartments(state),
   cats:              () => screenCategories(state),
   cat:               (id) => screenCategory(state, { id }),
   'cat-new':         (kind) => screenCategory(state, { kind }),

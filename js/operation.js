@@ -125,6 +125,11 @@ function mountForm(box, ctx, op) {
   }
 
   const isEdit = !!op;
+  let flatId = op?.apartment_id ?? '';
+  const canLink = cat => f.kind === 'expense' || (cat && (
+    /^сдача квартир(ы)?$/iu.test(cat.name.trim()) ||
+    (op?.apartment_id && op.category_id === cat.id)
+  ));
   const defaultAccount = () => {
     const last = accounts.find((a) => a.id === lastAccountId());
     return last ?? accounts.find((a) => a.kind === 'cash' && a.currency === 'THB') ?? accounts[0];
@@ -176,6 +181,8 @@ function mountForm(box, ctx, op) {
     const acc = account();
     const amount = amountValue(f.amountStr);
     const cat = categories.find((c) => c.id === f.categoryId);
+    const flats = ctx.state.refs?.apartments ?? [];
+    if (!canLink(cat)) flatId = '';
     const showAcc = f.currency !== acc.currency;
     const canSave = amount > 0 && cat;
     const curOptions = acc.currency === 'THB' ? [] : [acc.currency, 'THB'];
@@ -207,6 +214,11 @@ function mountForm(box, ctx, op) {
           <input type="date" name="date" value="${f.date}" max="${todayIso()}" aria-label="Дата">
         </label>
       </div>
+      ${canLink(cat) && (flats.length || flatId) ? `<select class="field-select flat-select" name="apartment" aria-label="Квартира">
+        <option value="">${f.kind === 'expense' ? '＋ Квартира (необязательно)' : 'Выбрать квартиру'}</option>
+        ${flatId && !flats.some(a => a.id === flatId) ? `<option selected value="${esc(flatId)}">Привязанная квартира</option>` : ''}
+        ${flats.map(a => `<option value="${esc(a.id)}" ${a.id === flatId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+      </select>` : ''}
       <input class="op-comment" name="comment" maxlength="200" placeholder="Комментарий" autocomplete="off" value="${esc(f.comment)}">
 
       <div class="cat-grid">
@@ -268,6 +280,7 @@ function mountForm(box, ctx, op) {
       currency: f.currency,
       amount_acc: accAmount,
       category_id: f.categoryId,
+      apartment_id: flatId || null,
       comment: f.comment.trim() || null,
     };
 
@@ -302,13 +315,14 @@ function mountForm(box, ctx, op) {
   }
 
   function bindForm() {
+    box.querySelector('[name=apartment]')?.addEventListener('change', e => { flatId = e.target.value; });
     box.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.kind === 'transfer') {
         if (isEdit) { error('Расход или доход нельзя превратить в перевод — удалите операцию и внесите перевод.'); return; }
         location.hash = '#transfer';
         return;
       }
-      if (b.dataset.kind !== f.kind) { f.kind = b.dataset.kind; f.categoryId = null; draw(); }
+      if (b.dataset.kind !== f.kind) { flatId = ''; f.kind = b.dataset.kind; f.categoryId = null; draw(); }
     }));
     box.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => {
       f.amountStr = pressKey(f.amountStr, b.dataset.key);

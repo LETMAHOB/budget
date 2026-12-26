@@ -604,3 +604,10 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .income-scroll i { display:block; margin:5px auto; background:#86C5B3; border-radius:5px 5px 0 0; width:85%; }
 .income-scroll div:last-child i { background:var(--income); }
 .income-scroll span { color:var(--muted); }
+
+.flat-select { margin-bottom: 8px; }
+#flat-form [hidden] { display: none; }
+.flat-result { padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.flat-result > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.flat-result .inc { color: var(--income); }
+.flat-result small, #flat-report > small { display: block; color: var(--muted); margin-top: 6px; line-height: 1.5; }
