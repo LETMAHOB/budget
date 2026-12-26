@@ -621,3 +621,18 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 #deposits input { box-sizing: border-box; min-width: 0; }
 #deposits .btn-secondary { margin-top: 8px; }
 #deposits summary { cursor: pointer; font-weight: 600; }
+
+/* Регулярные платежи над вкладами */
+#recurring { margin-bottom: 22px; overflow-wrap: anywhere; }
+#recurring label { display: block; margin: 14px 0; }
+#recurring :is(input, select) { min-width: 0; max-width: 100%; box-sizing: border-box; color: var(--text); }
+#recurring .seg { margin: 12px 0; }
+#recurring summary { font-weight: 600; cursor: pointer; padding: 10px 0; }
+#recurring summary .dep-row { display: inline-flex; vertical-align: top; width: calc(100% - 26px); margin: 0; }
+#recurring .btn-secondary { margin-top: 8px; }
+#recurring .rp-note { font-size: 14px; line-height: 1.4; margin: 8px 0; }
+#recurring .rp-ok { color: var(--income); }
+#recurring .rp-fail { color: var(--danger); }
+#recurring .rp-card { padding-block: 10px; }
+#recurring .rp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#recurring .rp-actions button { flex: 1 1 115px; font-size: 15px; padding: 12px 6px; }

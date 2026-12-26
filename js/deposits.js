@@ -1,3 +1,4 @@
+import { bindRecurring } from './recurring.js';
 import { accountsHeader } from './accounts.js';
 import { money, esc } from './fmt.js';
 import { todayIso } from './rates.js';
@@ -100,8 +101,9 @@ function read(f) {
 export function screenDeposits(state) {
   return {
     navActive: 'accounts', keep: true,
-    html: accountsHeader(true) + '<div id="dep-status" role="status"></div><div id="deposits"></div>',
+    html: accountsHeader(true) + '<div id="recurring"></div><h2>Вклады</h2><div id="dep-status" role="status"></div><div id="deposits"></div>',
     bind(root) {
+      const payments = bindRecurring(root.querySelector("#recurring"), state);
       const box = root.querySelector('#deposits');
       const status = root.querySelector('#dep-status');
       const key = 'deposits:' + state.userId;
@@ -184,7 +186,7 @@ export function screenDeposits(state) {
       };
       refresh();
       window.addEventListener('online', refresh);
-      return { destroy() { dead = true; window.removeEventListener('online', refresh); } };
+      return { update: payments.update, destroy() { payments.destroy(); dead = true; window.removeEventListener('online', refresh); } };
     }
   };
 }

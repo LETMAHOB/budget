@@ -231,3 +231,14 @@ export async function saveDeposit(id, fields, create = false) {
   const query = create ? table.insert({id, ...fields}) : table.update(fields).eq('id', id);
   return check(await query.select('id,bank,amount,rate,opened_on,term,unit,archived').single(), 'Вклад');
 }
+
+// Регулярные платежи. Расходы создаёт только задание базы данных.
+export async function loadRecurring() {
+  return check(await supabase.from('v_recurring_payments').select('*').order('next_due').order('created_at'), 'Платежи');
+}
+
+export async function saveRecurring(id, fields, create) {
+  const table = supabase.from('recurring_payments');
+  const query = create ? table.insert({ id, ...fields }) : table.update(fields).eq('id', id);
+  return check(await query.select('id').single(), 'Платёж');
+}
