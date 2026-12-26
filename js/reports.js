@@ -4,7 +4,7 @@
 
 import { money, esc, curSym, compact, monthName, monthYear, dayMonth, inMonth, DISPLAY_CURRENCIES } from './fmt.js';
 import { svgIcon, categoryColors } from './icons.js';
-import { loadReport, cachedReport } from './data.js';
+import { loadReport, cachedReport, loadFeed, cachedFeed } from './data.js';
 import { openFeedWithCategory } from './feed.js';
 import { isNetworkError } from './supabase.js';
 import { todayIso } from './rates.js';
@@ -78,21 +78,21 @@ function donut(types, total, cur) {
 }
 
 // ---------- 4. Доходы по месяцам: столбики ----------
-function incomeBars(incomes) {
+function monthlyBars(incomes, expense = false) {
   const W = 340; const H = 160; const T = 22; const B = 24; const gap = 12;
   const n = incomes.length;
   const bw = (W - gap * (n - 1)) / n;
   const maxV = Math.max(1, ...incomes.map((m) => Number(m.amount)));
   const short = (iso) => new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(new Date(`${iso}T00:00:00`)).replace('.', '');
   return `
-    <svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Доходы по месяцам">
+    <svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${expense ? 'Расходы' : 'Доходы'} по месяцам">
       ${incomes.map((m, i) => {
         const v = Number(m.amount);
         const h = Math.max(v > 0 ? 3 : 0, (v / maxV) * (H - T - B));
         const xx = i * (bw + gap);
         const yy = H - B - h;
-        return `<rect x="${xx}" y="${yy}" width="${bw}" height="${h}" rx="5" fill="${i === n - 1 ? '#0B7A60' : '#86C5B3'}"/>
-          ${v > 0 ? `<text x="${xx + bw / 2}" y="${yy - 6}" text-anchor="middle" class="bar-label">${esc(compact(v))}</text>` : ''}
+        return `<rect x="${xx}" y="${yy}" width="${bw}" height="${h}" rx="5" fill="${expense ? (i === n - 1 ? '#2B50D6' : '#91AEF7') : (i === n - 1 ? '#0B7A60' : '#86C5B3')}"/>
+          ${expense || v > 0 ? `<text x="${xx + bw / 2}" y="${yy - 6}" text-anchor="middle" class="bar-label">${m.amount == null ? "—" : esc(compact(v))}</text>` : ''}
           <text x="${xx + bw / 2}" y="${H - 6}" text-anchor="middle" class="axis">${esc(short(m.month))}</text>`;
       }).join('')}
     </svg>`;
@@ -103,6 +103,10 @@ export function screenReports(state) {
     keep: true,
     html: `
       <header class="screen-head"><h1>Отчёты</h1></header>
+      <div class="seg seg-wide report-tabs">
+        <button type="button" class="seg-btn active" data-report="overview" aria-pressed="true">Обзор</button>
+        <button type="button" class="seg-btn" data-report="expenses" aria-pressed="false">Расходы</button>
+      </div>
       <div class="rep-controls">
         <div class="month-switch">
           <button type="button" class="round-btn" data-shift="-1" aria-label="Предыдущий месяц">‹</button>
@@ -188,7 +192,7 @@ export function screenReports(state) {
           <section class="card">
             <div class="card-title-row"><h2>Доходы по месяцам, ${esc(curSym(cur))}</h2>
               <span class="inc">${money(lastIncome.amount, cur, { whole: true })} ${esc(inMonth(lastIncome.month))}</span></div>
-            ${incomeBars(data.incomes)}
+            ${monthlyBars(data.incomes)}
           </section>`;
 
         body.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
@@ -196,8 +200,99 @@ export function screenReports(state) {
         }));
       }
 
+      let tab = 'overview';
+      let categoryId;
+
+      async function expenses(my) {
+        const body = root.querySelector('#rep-body');
+        const cats = (ctx.state.refs?.categories ?? []).filter(c => c.kind === 'expense');
+        const cat = cats.find(c => c.id === categoryId) ?? cats.find(c => !c.archived_at) ?? cats[0];
+        if (!cat) {
+          body.innerHTML = '<p class="muted">Нет доступных категорий расходов.</p>';
+          return;
+        }
+        categoryId = cat.id;
+        const { month, currency } = view;
+        const col = categoryColors(cat);
+        body.innerHTML = `
+          <section class="card">
+            <label class="expense-line">
+              <span class="op-icon small" style="background:${col.bg};color:${col.fg}">${svgIcon(cat.icon, 18)}</span>
+              <select aria-label="Категория расходов">${cats.map(c =>
+                `<option value="${esc(c.id)}" ${c.id === cat.id ? 'selected' : ''}>${esc(c.name)}${c.archived_at ? ' (архив)' : ''}</option>`
+              ).join('')}</select>
+            </label>
+            <div id="expense-total" aria-live="polite">Загружаю…</div>
+          </section>
+          <div id="expense-detail"></div>`;
+        body.querySelector('select').onchange = e => {
+          categoryId = e.target.value;
+          load();
+        };
+
+        // Берём пересчитанные суммы из ленты. Отсутствующий месяц не равен нулю.
+        const series = await Promise.all(Array.from({ length: 6 }, async (_, i) => {
+          const date = shiftMonth(month, i - 5);
+          let feed;
+          let saved = false;
+          try {
+            if (navigator.onLine) feed = await loadFeed({ month: date, currency, category: cat.id });
+          } catch (e) {
+            if (!isNetworkError(e)) return { month: date, amount: null };
+          }
+          if (!feed) {
+            saved = true;
+            feed = await cachedFeed(date, currency).catch(() => null);
+          }
+          if (!feed) return { month: date, amount: null };
+          const ops = feed.ops.filter(o => o.kind === 'expense' && o.category_id === cat.id);
+          const amount = ops.some(o => o.amount_cur == null) ? null
+            : ops.reduce((sum, o) => sum + Math.round(Number(o.amount_cur) * 100), 0) / 100;
+          return { month: date, amount, ops, saved };
+        }));
+        if (my !== seq) return;
+        const { amount, ops = [] } = series[5];
+        const total = body.querySelector('#expense-total');
+        total.innerHTML = amount == null ? '<p class="muted">Нет данных или курса за месяц. Проверьте подключение.</p>' : `
+          <div class="rep-total">${money(amount, currency)}</div>
+          <div class="expense-stats">
+            <div>Операций<strong>${ops.length}</strong></div>
+            <div>Средний чек<strong>${ops.length ? money(amount / ops.length, currency) : '—'}</strong></div>
+          </div>`;
+        const detail = body.querySelector('#expense-detail');
+        detail.innerHTML = `
+          <section class="card">
+            <h2>Расходы за 6 месяцев, ${esc(curSym(currency))}</h2>
+            ${series.some(m => m.saved) ? '<p class="muted">Использованы сохранённые данные</p>' : ''}
+            ${monthlyBars(series, true)}
+            ${series.some(m => m.amount == null) ? '<small class="muted">Прочерк — нет данных или курса</small>' : ''}
+          </section>
+          ${amount == null ? '' : `<section class="card">
+            <div class="card-title-row"><h2>Операции</h2>
+              ${ops.length ? `<button type="button" class="head-link">Все ${ops.length} ›</button>` : ''}
+            </div>
+            ${ops.slice(0, 3).map(o => `<div class="expense-line">
+              <span class="op-icon small" style="background:${col.bg};color:${col.fg}">${svgIcon(cat.icon, 18)}</span>
+              <span>${esc(dayMonth(o.op_date))}<small class="muted">${esc(o.account_name ?? '')}</small></span>
+              <b>${money(-o.amount_cur, currency)}</b></div>`).join('') || '<p class="muted">В этом месяце расходов нет.</p>'}
+          </section>`}`;
+        detail.querySelector('button')?.addEventListener('click', () => openFeedWithCategory(cat.id, month, currency));
+      }
+
+      root.querySelectorAll('[data-report]').forEach(button => button.onclick = () => {
+        if (tab === button.dataset.report) return;
+        tab = button.dataset.report;
+        root.querySelectorAll('[data-report]').forEach(b => {
+          b.classList.toggle('active', b === button);
+          b.setAttribute('aria-pressed', String(b === button));
+        });
+        root.querySelector('#rep-body').innerHTML = '<p class="muted">Загружаю…</p>';
+        load();
+      });
+
       async function load() {
         const my = ++seq;
+        if (tab === 'expenses') return expenses(my);
         error = null;
         let result = null;
         let cached = false;
@@ -218,7 +313,7 @@ export function screenReports(state) {
         view.month = shiftMonth(view.month, Number(b.dataset.shift));
         drawControls();
         data = null;
-        draw();
+        if (tab === 'overview') draw();
         load();
       }));
 
@@ -226,7 +321,7 @@ export function screenReports(state) {
       window.addEventListener('budget:data', onData);
       drawControls();
       load();
-      return { update: () => {}, destroy: () => window.removeEventListener('budget:data', onData) };
+      return { update: () => {}, destroy: () => { seq++; window.removeEventListener('budget:data', onData); } };
     },
   };
 }

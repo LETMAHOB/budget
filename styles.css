@@ -583,3 +583,13 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 .move-btn.down svg { transform: rotate(180deg); }
 .move-btn:disabled { opacity: .3; }
 #cat-kind { margin-bottom: 4px; }
+
+.report-tabs { margin-bottom: 14px; }
+.expense-line { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.expense-line select { flex: 1; min-width: 0; font: inherit; font-weight: 600; color: var(--text); background: transparent; border: none; min-height: 44px; }
+.expense-line span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.expense-line small, .expense-stats strong { display: block; }
+.expense-stats { display: grid; grid-template-columns: 1fr 1fr; color: var(--muted); font-size: 14px; }
+.expense-stats strong { font-size: 18px; color: var(--text); margin-top: 4px; }
+#expense-total, .expense-line b { overflow-wrap: anywhere; }
+#expense-detail .head-link { background: none; border: 0; padding: 6px; }
