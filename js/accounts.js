@@ -76,8 +76,14 @@ export function screenAccounts(state) {
   const switcher = TOTAL_CURRENCIES.map((c) => `
     <button class="seg-btn${c === cur ? ' active' : ''}" data-total-cur="${c}">${curSym(c)}</button>`).join('');
 
-  const groups = b.groups.map((g) => {
-    const rows = b.accounts.filter((a) => a.group_key === g.group_key).map((a) => `
+  // Избранное — только повторный показ тех же счетов, без пересчёта итогов.
+  const key = 'favoriteAccounts:' + state.userId;
+  let favorites = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved)) favorites = new Set(saved);
+  } catch { /* Настройки устройства недоступны. */ }
+  const accountRow = (a) => `
       <a class="acc-row" href="#account/${a.account_id}">
         ${accountIcon(a.currency)}
         <div class="acc-main"><div class="acc-name">${esc(a.name)}</div><div class="acc-sub">${esc(subtitle(a))}</div></div>
@@ -85,11 +91,17 @@ export function screenAccounts(state) {
           <div class="acc-balance">${money(a.balance, a.currency)}</div>
           ${a.currency !== cur ? `<div class="acc-eq">≈ ${money(col(a, cur), cur, { whole: true })}</div>` : ''}
         </div>
-      </a>`).join('');
+      </a>`;
+  const favoriteRows = () => b.accounts.filter(a => favorites.has(a.account_id)).map(accountRow).join('') ||
+    '<button class="fav-action fav-empty" data-add-fav>Выбрать счета</button>';
+  const groups = b.groups.map((g) => {
+    const rows = b.accounts.filter(a => a.group_key === g.group_key).map(accountRow).join('');
     const groupTotal = g.currency ? money(g.balance, g.currency) : money(col(g, cur), cur, { whole: true });
     return `
-      <div class="group-head"><span>${esc(g.group_name)}</span><span>${groupTotal}</span></div>
-      <section class="card card-list">${rows}</section>`;
+      <details class="account-group">
+        <summary><span>${esc(g.group_name)}</span><span>${groupTotal}</span></summary>
+        ${rows}
+      </details>`;
   }).join('');
 
   return {
@@ -101,8 +113,39 @@ export function screenAccounts(state) {
         <div class="legend">${legend}</div>
       </section>
       ${buttons}
-      ${groups}`,
+      <div class="group-head"><span>Избранное</span>
+        <button class="fav-action" id="edit-favorites" aria-controls="favorite-list" aria-pressed="false">Изменить</button>
+      </div>
+      <section class="card card-list" id="favorite-list">${favoriteRows()}</section>
+      <section class="card card-list">${groups}</section>`,
     bind(root, ctx) {
+      const edit = root.querySelector('#edit-favorites');
+      const list = root.querySelector('#favorite-list');
+      list.addEventListener('click', e => {
+        if (e.target.closest('[data-add-fav]')) edit.click();
+      });
+      edit.addEventListener('click', () => {
+        const editing = edit.getAttribute('aria-pressed') === 'true';
+        if (editing) {
+          const ids = [...list.querySelectorAll('input:checked')].map(input => input.value);
+          try {
+            localStorage.setItem(key, JSON.stringify(ids));
+          } catch {
+            alert('Не удалось сохранить избранное на устройстве.');
+            return;
+          }
+          favorites = new Set(ids);
+          list.innerHTML = favoriteRows();
+        } else {
+          list.innerHTML = b.accounts.map(a => `
+            <label class="acc-row">${accountIcon(a.currency)}
+              <span class="acc-main"><span class="acc-name">${esc(a.name)}</span></span>
+              <input type="checkbox" value="${esc(a.account_id)}" ${favorites.has(a.account_id) ? 'checked' : ''}>
+            </label>`).join('');
+        }
+        edit.textContent = editing ? 'Изменить' : 'Готово';
+        edit.setAttribute('aria-pressed', String(!editing));
+      });
       root.querySelectorAll('[data-total-cur]').forEach((btn) => btn.addEventListener('click', () => {
         setTotalCur(btn.dataset.totalCur);
         ctx.render();

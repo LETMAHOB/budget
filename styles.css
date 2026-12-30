@@ -659,3 +659,21 @@ button.btn-light { border: 0; font: inherit; font-size: 17px; font-weight: 600; 
 #op-root .comment-toggle.filled { background: var(--accent); border-color: var(--accent); }
 #op-root .comment-toggle.filled svg { color: #fff; }
 #op-root .comment-toggle[aria-expanded="true"] { border-color: var(--accent); }
+
+/* Счета — избранное и сворачиваемые группы */
+.fav-action { border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 500; padding: 0; min-height: 44px; cursor: pointer; }
+.fav-empty { width: 100%; }
+#favorite-list input { width: 22px; height: 22px; accent-color: var(--accent); }
+.account-group + .account-group { border-top: 1px solid var(--line); }
+.account-group > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 50px;
+  list-style: none; cursor: pointer; font-weight: 600;
+}
+.account-group > summary::-webkit-details-marker { display: none; }
+.account-group > summary span:last-child { margin-left: auto; text-align: right; color: var(--muted); font-weight: 500; }
+.account-group > summary::after {
+  content: ''; width: 8px; height: 8px; flex: none; margin-right: 3px;
+  border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg);
+}
+.account-group[open] > summary::after { transform: rotate(135deg); }
+.account-group summary + .acc-row { border-top: 1px solid var(--line); }
